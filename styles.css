@@ -154,6 +154,8 @@ table.tbl th{text-align:right;padding:8px 0 10px;font:600 10px/1 var(--m);
 table.tbl th:first-child{text-align:left}
 table.tbl td{padding:11px 0 0;text-align:right;white-space:nowrap}
 table.tbl td:first-child{text-align:left;color:var(--dim)}
+table.tbl td.res{color:var(--txt)}
+table.tbl td.res-no{color:var(--dim2)}
 .earned{display:flex;justify-content:space-between;align-items:baseline;gap:16px;
   margin-top:22px}
 .earned span{font:600 11px/1 var(--m);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
@@ -210,7 +212,8 @@ table.tbl td:first-child{text-align:left;color:var(--dim)}
 .prow{display:flex;justify-content:space-between;align-items:baseline;gap:10px;
   padding:15px 2px;border-bottom:1px solid var(--line)}
 .prow .date{font:500 13px/1 var(--m);color:var(--dim)}
-.prow .amt{font:600 16px/1 var(--m);font-variant-numeric:tabular-nums;color:var(--neg)}
+.prow .amt{font:600 16px/1 var(--m);font-variant-numeric:tabular-nums;color:var(--txt)}
+.prow .amt.neg{color:var(--neg)}
 /* Підпис може перейти на другий рядок на вузькому екрані, число — ніколи. */
 .bshort{display:flex;justify-content:space-between;align-items:baseline;gap:14px;
   padding:15px 2px 0;font:500 13px/1.35 var(--f);color:var(--dim)}

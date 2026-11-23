@@ -19,7 +19,7 @@ const DEF = () => ({
   v:2,
   settings:{rate:"n", lastDept:"P01", theme:"dark"},
   rates:JSON.parse(JSON.stringify(BASE_RATES)),
-  shifts:[], blends:[], penalties:[], reports:[]
+  shifts:[], blends:[], penalties:[], expenses:[], reports:[]
 });
 
 let S = load();
@@ -79,8 +79,11 @@ function normalize(d){
   /* id потрібен, щоб рядок можна було видалити; без нього він застрягне назавжди */
   base.blends = arr("blends").filter(b => b && typeof b.date === "string")
     .map(b => ({...b, id: b.id || uid()}));
-  base.penalties = arr("penalties").filter(p => p && typeof p.date === "string" && isNum(p.amount))
+  /* Штрафи й витрати однакові за будовою: дата, сума, примітка. */
+  const amounts = k => arr(k).filter(p => p && typeof p.date === "string" && isNum(p.amount))
     .map(p => ({...p, id: p.id || uid()}));
+  base.penalties = amounts("penalties");
+  base.expenses = amounts("expenses");
   base.reports = arr("reports").filter(okReport);
   return base;
 }
@@ -225,10 +228,11 @@ function monthCalc(ym){
     r.formula = "ставка "+TIERS[r.ti]+"% · "+nf(r.qty)+" × "+dec(r.rate,4);
     pay += r.pay;
   }
-  const pen = S.penalties.filter(p=>p.date.slice(0,7)===ym).sort((a,b)=>a.date.localeCompare(b.date));
-  const penSum = pen.reduce((a,p)=>a+p.amount,0);
+  const ofMonth = list => list.filter(p=>p.date.slice(0,7)===ym).sort((a,b)=>a.date.localeCompare(b.date));
+  const pen = ofMonth(S.penalties), exp = ofMonth(S.expenses);
+  const penSum = pen.reduce((a,p)=>a+p.amount,0), expSum = exp.reduce((a,p)=>a+p.amount,0);
   const bonus = (workMs/3600000) * HOUR_BONUS;
-  return {rows, qty, pay, bonus, pen, penSum, total: pay+bonus-penSum, workMs, blockMs};
+  return {rows, qty, pay, bonus, pen, penSum, exp, expSum, total: pay+bonus-penSum-expSum, workMs, blockMs};
 }
 
 /* Планка кожного відділу зміни — та, що зараз стоїть у статистиці місяця
@@ -571,14 +575,23 @@ function dayRow(s,c){
   </div>`;
 }
 
-/* Розклад по відділах — однаковий у деталях зміни та у зведенні під час зміни. */
-function deptTable(c){
+/* Запас часу: скільки ще можна простояти без жодного картону, поки відсоток
+   відділу не впаде до 100%. Тобто скільки годин заняли б ці картони за
+   нормою, мінус скільки на них уже пішло. Нижче 100% запасу немає. */
+function reserveMs(r){
+  return r.norm>0 && r.pct>=100 ? r.qty/normOf(r.dept)*3600000 - r.workMs : null;
+}
+
+/* Розклад по відділах — однаковий у деталях зміни та у зведенні під час зміни.
+   Запас — лише у зведенні: в історії зміна вже закрита, і запасати нічого. */
+function deptTable(c, withReserve){
   return `<div class="tblwrap"><table class="tbl">
-    <thead><tr><th>Відділ</th><th>Карт</th><th>Час</th><th>%</th></tr></thead>
+    <thead><tr><th>Відділ</th><th>Карт</th><th>Час</th><th>%</th>${withReserve?"<th>Запас</th>":""}</tr></thead>
     <tbody>
-      ${c.rows.filter(r=>r.qty>0||r.workMs>60000).map(r=>`<tr>
+      ${c.rows.filter(r=>r.qty>0||r.workMs>60000).map(r=>{ const res = withReserve ? reserveMs(r) : null; return `<tr>
         <td>${r.dept}</td><td>${nf(r.qty)}</td><td>${dur(r.workMs)}</td>
-        <td style="color:${tone(r.pct)}">${r.norm>0?pctNum(r.pct)+"%":"—"}</td></tr>`).join("")}
+        <td style="color:${tone(r.pct)}">${r.norm>0?pctNum(r.pct)+"%":"—"}</td>${withReserve
+          ? `<td class="${res==null?"res-no":"res"}">${res==null?"—":"+"+dur(res)}</td>` : ""}</tr>`; }).join("")}
     </tbody>
   </table></div>`;
 }
@@ -672,27 +685,37 @@ function viewMonth(){
 
   <div class="sect">
     <div class="sect-head"><span>Карти бленду</span><button data-act="sheet" data-v="pen">+ Штраф</button></div>
-    ${M.pen.map(p=>`<div class="prow">
-      <span class="date">${dLabel(p.date)}${p.note?" · "+esc(p.note):""}</span>
-      <span class="line" style="display:flex;align-items:baseline;gap:10px">
-        <span class="amt num">${money(-p.amount)}</span>
-        <button class="rowx" data-act="delpen" data-v="${p.id}" aria-label="Видалити">✕</button>
-      </span>
-    </div>`).join("")}
+    ${M.pen.map(p => moneyRow(p, "delpen", "neg")).join("")}
+  </div>
+
+  <div class="sect">
+    <div class="sect-head"><span>Витрати</span><button data-act="sheet" data-v="exp">+ Витрата</button></div>
+    ${M.exp.map(p => moneyRow(p, "delexp", "")).join("")}
   </div>
 
   <div class="payout">
     <div class="lab">До виплати</div>
     <div class="val num">${money(M.total)}</div>
     <div class="sub">${S.settings.rate==="n"?"netto":"brutto"}</div>
-    ${M.workMs>0 || M.penSum ? `<div class="pbreak">
+    ${M.workMs>0 || M.penSum || M.expSum ? `<div class="pbreak">
       <div><span>Картони</span><b class="num">${money(M.pay)}</b></div>
       <div><span>Години ${dur(M.workMs)} × ${dec(HOUR_BONUS,2)}</span><b class="num">+${money(M.bonus)}</b></div>
       ${M.penSum ? `<div><span>Карти бленду</span><b class="num">${money(-M.penSum)}</b></div>` : ""}
+      ${M.expSum ? `<div><span>Витрати</span><b class="num">${money(-M.expSum)}</b></div>` : ""}
     </div>` : ""}
   </div>
 
   ${recordsHtml()}`;
+}
+/* Рядок штрафу чи витрати. Червоний лише штраф: витрата — не покарання. */
+function moneyRow(p, delAct, cls){
+  return `<div class="prow">
+      <span class="date">${dLabel(p.date)}${p.note?" · "+esc(p.note):""}</span>
+      <span class="line" style="display:flex;align-items:baseline;gap:10px">
+        <span class="amt num ${cls}">${money(-p.amount)}</span>
+        <button class="rowx" data-act="${delAct}" data-v="${p.id}" aria-label="Видалити">✕</button>
+      </span>
+    </div>`;
 }
 function recordsHtml(){
   const R = records(), row = (label, val, date) => `<div class="recrow">
@@ -761,7 +784,7 @@ function viewSettings(){
 
 /* ============ шторки ============ */
 const SHEET_TITLES = {order:"Замовлення", dept:"Відділ", start:"Початок зміни",
-  finish:"Завершити зміну", blend:"Бленд", pen:"Карта бленду", now:"Зведення",
+  finish:"Завершити зміну", blend:"Бленд", pen:"Карта бленду", exp:"Витрата", now:"Зведення",
   block:"Блокування", report:"Видайність"};
 
 function openSheet(kind){
@@ -854,11 +877,13 @@ function sheetBody(kind){
       <label class="field"><div class="lab">Примітка</div><input type="text" id="fNote"></label>
       <button class="accbtn sm" data-act="doblend">Додати бленд</button>`;
   }
-  if(kind==="pen"){
+  if(kind==="pen" || kind==="exp"){
     return `<label class="field"><div class="lab">Сума, zł</div><input class="money" inputmode="decimal" id="fAmount"></label>
       <label class="field"><div class="lab">Дата</div><input type="date" id="fDate" value="${defaultDate()}"></label>
       <label class="field"><div class="lab">Примітка</div><input type="text" id="fNote"></label>
-      <button class="accbtn sm" data-act="dopen">Додати штраф</button>`;
+      ${kind==="pen"
+        ? `<button class="accbtn sm" data-act="dopen">Додати штраф</button>`
+        : `<button class="accbtn sm" data-act="doexp">Додати витрату</button>`}`;
   }
   if(kind==="now"){
     /* Знімок, а не живі числа: порахований один раз при відкритті. */
@@ -868,7 +893,7 @@ function sheetBody(kind){
       <div><div class="lab">Робота</div><div class="val num">${dur(c.workMs)}</div></div>
       <div><div class="lab">Блок</div><div class="val num ${c.blockMs>0?"":"off"}">${dur(c.blockMs)}</div></div>
     </div>
-    ${deptTable(c)}
+    ${deptTable(c, true)}
     ${earnedRow(c.pay)}`;
   }
   if(kind==="confirm"){
@@ -961,14 +986,16 @@ document.addEventListener("click", ev => {
       save(); closeSheet(); render(); break;
     }
     case "delblend": S.blends=S.blends.filter(b=>b.id!==v); save(); render(); break;
-    case "dopen": {
-      const amt=parseFloat(String(document.getElementById("fAmount").value).replace(",","."));
+    case "dopen": case "doexp": {
+      const amt=parseNum(document.getElementById("fAmount").value);
       const d=document.getElementById("fDate").value;
       if(!(amt>0) || !d){ toast("Вкажи суму й дату"); break; }
-      S.penalties.push({id:uid(), date:d, amount:amt, note:document.getElementById("fNote").value.trim()});
+      (a==="dopen" ? S.penalties : S.expenses)
+        .push({id:uid(), date:d, amount:amt, note:document.getElementById("fNote").value.trim()});
       save(); closeSheet(); render(); break;
     }
     case "delpen": S.penalties=S.penalties.filter(p=>p.id!==v); save(); render(); break;
+    case "delexp": S.expenses=S.expenses.filter(p=>p.id!==v); save(); render(); break;
 
     case "ratetype": S.settings.rate=v; save(); render(); break;
     case "export": doExport(); break;
