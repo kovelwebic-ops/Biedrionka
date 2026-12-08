@@ -847,15 +847,24 @@ function sheetBody(kind){
   }
   if(kind==="report"){
     /* «До» — як у самому звіті: «до 18» — це дані по 17-те, а 18-те ще
-       рахується зі змін. До 1 числа наступного місяця — увесь місяць.
-       За замовчуванням сьогодні: тобто видайність по вчора, а сьогоднішня
-       зміна, що ще триває, рахується сама. */
-    const ym = ui.month, rep = reportOf(ym), today = dkey(now()), next = addDays(lastDay(ym), 1);
-    const max = next<today ? next : today;
-    const def = rep ? addDays(rep.through, 1) : max;
+       рахується зі змін. Перемикач «включно» — для звіту, що вже містить
+       сам цей день (скажімо, скинули в останній день місяця).
+       Звіт за весь місяць і новий за минулий місяць показуємо як «по
+       останнє число включно». Новий за поточний — «до сьогодні»: видайність
+       по вчора, а сьогоднішня зміна, що ще триває, рахується сама. */
+    const ym = ui.month, rep = reportOf(ym), last = lastDay(ym);
+    const incl = rep ? rep.through===last : last < dkey(now());
+    const def = !incl ? (rep ? addDays(rep.through, 1) : repBounds(ym, false).max)
+              : rep ? rep.through : last;
+    const b = repBounds(ym, incl);
+    ui.repIncl = incl;
     const txt = n => String(n).replace(".",",");
-    return `<label class="field"><div class="lab">Дані до (не включно)</div>
-        <input type="date" id="fDate" value="${def}" min="${ym}-02" max="${max}"></label>
+    return `<label class="field"><div class="lab">Дані до</div>
+        <input type="date" id="fDate" value="${def}" min="${b.min}" max="${b.max}"></label>
+      <div class="seg repseg">
+        <button class="segbtn ${incl?"":"on"}" data-act="repincl" data-v="0">не включно</button>
+        <button class="segbtn ${incl?"on":""}" data-act="repincl" data-v="1">включно</button>
+      </div>
       <div class="hint" id="repSpan"></div>
       <div class="rhead"><span></span><span>Картони</span><span>Час</span><span>Норма</span></div>
       ${DEPTS.map(d=>{ const v = rep && rep.depts[d]; return `<div class="rrow">
@@ -942,6 +951,7 @@ document.addEventListener("click", ev => {
     case "block": if(isBlocked()) endBlock(); else openSheet("block"); break;
     case "blocknow": startBlock(now()); break;
     case "doreport": saveReport(); break;
+    case "repincl": setRepIncl(v==="1"); break;
     case "doblock": {
       const sh = activeShift(); if(!sh) break;
       const floor = blockFloor(sh);
@@ -1036,23 +1046,42 @@ function paintRepNorm(dep){
 }
 /* Дата «до» допустима від 2 числа (тоді звіт лише за 1-ше) до 1 числа
    наступного місяця (увесь місяць), і не пізніше сьогодні. */
-function okUntil(until, ym){
-  return /^\d{4}-\d{2}-\d{2}$/.test(until) && until >= ym+"-02"
-    && until <= addDays(lastDay(ym), 1) && until <= dkey(now());
+/* Межі дати. Не включно: від 2 числа (звіт лише за 1-ше) до 1 числа
+   наступного місяця (увесь місяць). Включно: від 1-го до останнього.
+   І так, і так — не пізніше сьогодні. */
+function repBounds(ym, incl){
+  const today = dkey(now()), top = incl ? lastDay(ym) : addDays(lastDay(ym), 1);
+  return {min: ym + (incl ? "-01" : "-02"), max: top<today ? top : today};
+}
+/* Останній день, який покриває звіт, або null, якщо дата поза межами. */
+function repThrough(date, ym, incl){
+  const b = repBounds(ym, incl);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date) || date<b.min || date>b.max) return null;
+  return incl ? date : addDays(date, -1);
 }
 /* Підказка під датою: які саме дні замінить видайність. */
 function paintRepSpan(){
   const el = document.getElementById("repSpan"); if(!el) return;
-  const ym = ui.month, until = document.getElementById("fDate").value;
-  if(!okUntil(until, ym)){ el.textContent = ""; return; }
-  const through = addDays(until, -1);
+  const ym = ui.month, through = repThrough(document.getElementById("fDate").value, ym, ui.repIncl);
+  if(!through){ el.textContent = ""; return; }
   el.textContent = through===lastDay(ym) ? "Видайність за весь місяць"
-    : "Видайність за "+repSpan(through)+", з "+dLabel(until)+" — зі змін";
+    : "Видайність за "+repSpan(through)+", з "+dLabel(addDays(through,1))+" — зі змін";
+}
+/* Перемикач лише змінює зміст тієї самої дати: «31.12» лишається «31.12».
+   Якщо вона виходить за нові межі (01.01 «не включно» → «включно»),
+   підтягуємо до найближчої допустимої. */
+function setRepIncl(incl){
+  ui.repIncl = incl;
+  document.querySelectorAll(".repseg .segbtn").forEach(b => b.classList.toggle("on", (b.dataset.v==="1")===incl));
+  const f = document.getElementById("fDate"), b = repBounds(ui.month, incl);
+  f.min = b.min; f.max = b.max;
+  if(f.value > b.max) f.value = b.max;
+  if(f.value < b.min) f.value = b.min;
+  paintRepSpan();
 }
 function saveReport(){
-  const ym = ui.month, until = document.getElementById("fDate").value;
-  if(!okUntil(until, ym)){ toast("Дата «до» — у межах місяця, не пізніше сьогодні"); return; }
-  const through = addDays(until, -1);
+  const ym = ui.month, through = repThrough(document.getElementById("fDate").value, ym, ui.repIncl);
+  if(!through){ toast("Дата — у межах місяця, не пізніше сьогодні"); return; }
   const depts = {};
   for(const dep of DEPTS){
     const qs = repField(dep,"q").value.trim(), hs = repField(dep,"h").value.trim();

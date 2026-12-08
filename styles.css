@@ -248,6 +248,8 @@ table.tbl td.res-no{color:var(--dim2)}
 .segbtn{flex:1;padding:16px;border-radius:12px;font:600 15px/1 var(--f);
   background:var(--sur);color:var(--dim);border:1.5px solid var(--line)}
 .segbtn.on{background:var(--acc);color:var(--ink);border-color:var(--acc)}
+.repseg{margin-top:10px}
+.repseg .segbtn{padding:12px;font-size:14px}
 .rcards{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .rcard{background:var(--sur);border:1px solid var(--line);border-radius:16px;padding:16px}
 .rcard .id{font:700 20px/1 var(--m)}
