@@ -1186,8 +1186,10 @@ function sheetBody(kind){
       </div>
       <div class="pbreak" id="plBreak"></div>
       <div class="est-set">
-        <div class="est-row"><span>Шаблон</span>
-          <span class="est-tpl"><input type="time" id="plFrom" value="${tpl.from}"> – <input type="time" id="plTo" value="${tpl.to}"></span></div>
+        <div class="frow">
+          <label class="field"><div class="lab">Шаблон · початок</div><input type="time" class="mid" id="plFrom" value="${tpl.from}"></label>
+          <label class="field"><div class="lab">Кінець</div><input type="time" class="mid" id="plTo" value="${tpl.to}"></label>
+        </div>
         <div class="est-row"><span>Ставка, zł/год <small id="plRateLab"></small></span>
           <input id="plRate" inputmode="decimal" placeholder="${dec(p.avg,2)}" value="${pl.rate!=null?dec(pl.rate,2):""}" aria-label="Ставка"></div>
       </div>

@@ -379,8 +379,6 @@ button.cd{width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-cal
 .est-row input{width:76px;min-height:40px;padding:0 6px;border-radius:9px;background:var(--sur2);
   border:1px solid var(--line);color:var(--txt);font:600 14px/1 var(--m);text-align:center}
 .est-row input::placeholder{color:var(--dim2)}
-.est-row input::-webkit-calendar-picker-indicator{display:none}
-.est-tpl{display:flex;align-items:center;gap:6px;flex:none}
 .pday{margin-top:16px;padding:14px;border-radius:14px;background:var(--sur2)}
 .pday-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;
   font:500 12.5px/1 var(--m);color:var(--dim)}
