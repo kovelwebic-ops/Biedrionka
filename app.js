@@ -38,6 +38,7 @@ function okTiers(t){
   return !!t && typeof t === "object" && !Array.isArray(t)
     && Object.values(t).every(v => v===0 || v===1 || v===2);
 }
+function okPos(p){ return Number.isInteger(p) && p>0; }
 function triple(a){ return Array.isArray(a) && a.length===3 && a.every(v=>isNum(v) && v>0); }
 /* Відділ не звіряємо зі списком: у старих даних можуть бути закриті відділи,
    і краще показати їх за типовою ставкою, ніж викинути цілу зміну. */
@@ -73,8 +74,16 @@ function normalize(d){
   /* Старі зміни планок не мають — це нормально, у них просто не буде суми.
      Зіпсовані планки прибираємо, щоб не показати NaN замість грошей. */
   base.shifts = arr("shifts").filter(okShift).map(s => {
-    if(s.tiers===undefined || okTiers(s.tiers)) return s;
-    const {tiers, ...rest} = s; return rest;
+    let r = s;
+    if(r.tiers!==undefined && !okTiers(r.tiers)){ const {tiers, ...rest} = r; r = rest; }
+    /* Позиції в замовленні необовʼязкові. Зіпсовані прибираємо, а саме
+       замовлення лишаємо як є. Зміни без позицій не чіпаємо взагалі. */
+    if(r.legs.some(l => l.cartons.some(c => c.pos!==undefined && !okPos(c.pos))))
+      r = {...r, legs: r.legs.map(l => ({...l, cartons: l.cartons.map(c => {
+        if(c.pos===undefined || okPos(c.pos)) return c;
+        const {pos, ...rest} = c; return rest;
+      })}))};
+    return r;
   });
   /* id потрібен, щоб рядок можна було видалити; без нього він застрягне назавжди */
   base.blends = arr("blends").filter(b => b && typeof b.date === "string")
@@ -280,7 +289,7 @@ function records(){
   for(const s of S.shifts){
     if(!s.end) continue;
     for(const leg of s.legs) for(const o of leg.cartons)
-      if(beats(orders[leg.dept], o.qty, s.date)) orders[leg.dept] = {v:o.qty, date:s.date};
+      if(beats(orders[leg.dept], o.qty, s.date)) orders[leg.dept] = {v:o.qty, date:s.date, id:o.id, pos:o.pos};
     const c = calc(s);
     if(beats(qty, c.qty, s.date)) qty = {v:c.qty, date:s.date};
     let t = s.tiers;
@@ -326,9 +335,36 @@ function startShift(dept){
 }
 function addOrder(q){
   const sh = activeShift(); if(!sh || !(q>0)) return;
-  sh.legs[sh.legs.length-1].cartons.push({id:uid(), qty:q, ts:now()});
+  const leg = sh.legs[sh.legs.length-1], o = {id:uid(), qty:q, ts:now()};
+  leg.cartons.push(o);
   save(); render();
+  /* Побив рекорд відділу — пропонуємо записати, скільки в ньому позицій.
+     Порівнюємо з усіма замовленнями, і сьогоднішніми теж. Але лише коли
+     відділ уже має історію (хоч одну завершену зміну з замовленнями):
+     інакше в першу ж зміну кожне більше замовлення вважалось би рекордом. */
+  const prev = bestOrder(leg.dept, o.id);
+  const known = S.shifts.some(s => s.end && s.legs.some(l => l.dept===leg.dept && l.cartons.length));
+  if(prev && known && q>prev.v){ ui.ctx = {id:o.id, prev}; openSheet("rec"); }
 }
+/* Найбільше замовлення відділу за весь час, крім одного. Рівне не перебиває:
+   дата лишається за першим. */
+function bestOrder(dept, exceptId){
+  let best = null;
+  for(const s of S.shifts) for(const l of s.legs) if(l.dept===dept) for(const o of l.cartons)
+    if(o.id!==exceptId && o.qty>0 && (!best || o.qty>best.v || (o.qty===best.v && s.date<best.date)))
+      best = {v:o.qty, date:s.date};
+  return best;
+}
+/* Будь-яке замовлення за id — з його зміною й відділом. */
+function findOrderAll(id){
+  for(const s of S.shifts) for(const leg of s.legs){
+    const c = leg.cartons.find(o => o.id===id);
+    if(c) return {s, leg, c};
+  }
+  return null;
+}
+/* «324 (70)»: позиції сірим поруч із картонами, якщо їх вписали. */
+const posTag = p => p ? ` <small class="rpos">(${p})</small>` : "";
 /* Замовлення поточної зміни разом із відділом, де воно взяте. */
 function findOrder(id){
   const sh = activeShift(); if(!sh) return null;
@@ -631,7 +667,7 @@ function dayDetail(s,c){
 function shiftEvents(s){
   const mid = [];
   s.legs.forEach((l,i) => mid.push({t: i===0 ? s.start : l.start, r:0, k:"dept", dept:l.dept}));
-  for(const l of s.legs) for(const o of l.cartons) mid.push({t:o.ts, r:1, k:"order", qty:o.qty});
+  for(const l of s.legs) for(const o of l.cartons) mid.push({t:o.ts, r:1, k:"order", qty:o.qty, pos:o.pos});
   for(const b of s.blocks){
     const e = b.end==null ? (s.end || now()) : b.end;
     mid.push({t:b.start, r:1, k:"block", end:e});
@@ -647,7 +683,7 @@ function timelineHtml(s){
     : e.k==="end"   ? row("tl-edge", e.t, "Кінець", "")
     : e.k==="dept"  ? row("tl-dept", e.t, "Відділ "+esc(e.dept), "")
     : e.k==="block" ? row("tl-block", e.t, "Блок до "+hhmm(e.end), dur(e.end-e.t))
-    :                 row("tl-order", e.t, "", nf(e.qty))
+    :                 row("tl-order", e.t, "", nf(e.qty)+posTag(e.pos))
   ).join("")}</tbody></table></div>`;
 }
 
@@ -762,15 +798,18 @@ function moneyRow(p, delAct, cls){
     </div>`;
 }
 function recordsHtml(){
-  const R = records(), row = (label, val, date) => `<div class="recrow">
-    <span>${label}</span><b class="num">${val}</b><i class="num">${dLabel(date)}.${date.slice(2,4)}</i>
-  </div>`;
+  /* Рядок рекорду замовлення — кнопка: натиснув, і можна вписати чи
+     виправити позиції, якщо тоді пропустив. */
+  const R = records(), row = (label, val, date, id) => {
+    const open = id ? `<button class="recrow" data-act="recpos" data-v="${id}">` : `<div class="recrow">`;
+    return `${open}<span>${label}</span><b class="num">${val}</b><i class="num">${dLabel(date)}.${date.slice(2,4)}</i>${id?"</button>":"</div>"}`;
+  };
   const orders = Object.keys(R.orders).sort();
   if(!orders.length && !R.qty && !R.pay) return "";
   return `<div class="sect">
     <div class="sect-head"><span>Рекорди</span></div>
     <div class="recs">
-      ${orders.map(d => row("Замовлення "+d, nf(R.orders[d].v), R.orders[d].date)).join("")}
+      ${orders.map(d => { const o = R.orders[d]; return row("Замовлення "+d, nf(o.v)+posTag(o.pos), o.date, o.id); }).join("")}
       ${R.qty ? row("Картони за зміну", nf(R.qty.v), R.qty.date) : ""}
       ${R.pay ? row("Гроші за зміну", money(R.pay.v), R.pay.date) : ""}
     </div>
@@ -835,7 +874,9 @@ function openSheet(kind){
   ui.sheet = kind; ui.pad = "";
   const c = ui.ctx || {};
   const day = kind==="day" ? S.shifts.find(s=>s.id===c.id) : null;
+  const rec = kind==="rec" ? findOrderAll(c.id) : null;
   const title = day ? WD[new Date(day.date+"T12:00:00").getDay()]+" "+dLabel(day.date)
+    : rec ? "Рекорд "+esc(rec.leg.dept)
     : kind!=="confirm" ? (SHEET_TITLES[kind] || "")
     : c.type==="wipe"    ? "Стерти всі дані?"
     : c.type==="restore" ? "Відновити "+nShifts(c.count)+"?"
@@ -942,6 +983,19 @@ function sheetBody(kind){
         ? `<button class="accbtn sm" data-act="dopen">Додати штраф</button>`
         : `<button class="accbtn sm" data-act="doexp">Додати витрату</button>`}`;
   }
+  if(kind==="rec"){
+    /* Одразу після рекорду — з попереднім для порівняння й «Пропустити»;
+       з рекордів у статистиці — з датою й «Скасувати». */
+    const f = findOrderAll((ui.ctx||{}).id); if(!f) return "";
+    const p = (ui.ctx||{}).prev;
+    const sub = p ? "попереднє — "+nf(p.v)+", "+dLabel(p.date) : "від "+dLabel(f.s.date)+"."+f.s.date.slice(2,4);
+    return `<div class="finhead"><div class="n">${nf(f.c.qty)}</div>
+        <div class="c">найбільше замовлення на ${esc(f.leg.dept)}<br>${sub}</div></div>
+      <label class="field"><div class="lab">Скільки позицій?</div>
+        <input class="big" id="fPos" inputmode="numeric" placeholder="—" value="${f.c.pos||""}"></label>
+      <button class="accbtn sm" data-act="dopos">Зберегти</button>
+      <button class="altbtn" data-act="closesheet">${p?"Пропустити":"Скасувати"}</button>`;
+  }
   if(kind==="day"){
     /* Як «Зведення», лише для завершеної зміни й з її хронологією. */
     const s = S.shifts.find(x=>x.id===(ui.ctx||{}).id); if(!s) return "";
@@ -1035,6 +1089,18 @@ document.addEventListener("click", ev => {
 
     case "openday": ui.openDay = ui.openDay===v ? null : v; render(); break;
     case "dayview": ui.ctx = {id:v}; openSheet("day"); break;
+    case "recpos": ui.ctx = {id:v}; openSheet("rec"); break;
+    case "dopos": {
+      const f = findOrderAll((ui.ctx||{}).id); if(!f){ closeSheet(); break; }
+      const t = document.getElementById("fPos").value.trim();
+      if(!t) delete f.c.pos;                 /* стерв число — позиції прибрано */
+      else {
+        const n = parseNum(t);
+        if(!okPos(n)){ toast("Вкажи ціле число позицій"); break; }
+        f.c.pos = n;
+      }
+      ui.ctx = null; save(); closeSheet(); render(); break;
+    }
     case "ask": { const [type,id]=v.split(":"); ui.ctx={type,id}; openSheet("confirm"); break; }
     case "doconfirm": {
       const c = ui.ctx || {};
