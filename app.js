@@ -16,7 +16,7 @@ const HOUR_BONUS = 2.5;
 const KEY = "akkord.v2";
 
 const DEF = () => ({
-  v:2,
+  v:3,
   settings:{rate:"n", lastDept:"P01", theme:"dark"},
   rates:JSON.parse(JSON.stringify(BASE_RATES)),
   shifts:[], blends:[], penalties:[], expenses:[], reports:[]
@@ -84,7 +84,16 @@ function normalize(d){
     .map(p => ({...p, id: p.id || uid()}));
   base.penalties = amounts("penalties");
   base.expenses = amounts("expenses");
-  base.reports = arr("reports").filter(okReport);
+  /* До v3 дата видайності у формі була «по (включно)». А звіти пишуть «до 18»
+     у значенні «по 17-те», і люди вписували число зі звіту — тож день видайності
+     випадав з підрахунку. Тепер у формі «до (не включно)», а в даних, як і
+     раніше, останній охоплений день. Старі записи посеред місяця зсуваємо на
+     день назад, до того, що мали на увазі. Звіт за весь місяць (по останнє
+     число) лишається як є. Один раз: збережене вже має v:3. */
+  const legacy = !(d.v >= 3);
+  base.reports = arr("reports").filter(okReport).map(r =>
+    legacy && r.through !== lastDay(r.ym) && r.through.slice(8) !== "01"
+      ? {...r, through: addDays(r.through, -1)} : r);
   return base;
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
@@ -120,6 +129,12 @@ function lastDay(ym){
   const [y,m] = ym.split("-").map(Number);
   return ym+"-"+pad2(new Date(y,m,0).getDate());
 }
+/* Опівдні, щоб перехід на літній/зимовий час не зсунув дату. */
+function addDays(ds, n){
+  const d = new Date(ds+"T12:00:00"); d.setDate(d.getDate()+n); return dkey(d.getTime());
+}
+/* Які дні покриває видайність: «01–17.12», або «01.12», якщо лише перший. */
+const repSpan = through => through.slice(8)==="01" ? dLabel(through) : "01–"+dLabel(through);
 /* Числа з видайності: кома або крапка, пробіли не заважають. Порожнє — NaN. */
 function parseNum(s){
   const t = String(s).replace(/\s/g,"").replace(",",".");
@@ -663,7 +678,7 @@ function viewMonth(){
   <div class="sect">
     <div class="sect-head"><span>Видайність</span><button data-act="sheet" data-v="report">${rep?"Змінити":"Внести"}</button></div>
     ${rep ? `<div class="prow">
-      <span class="date">до ${dLabel(rep.through)} · ${nf(repQty)} карт. · ${dur(repH*3600000)}</span>
+      <span class="date">${repSpan(rep.through)} · ${nf(repQty)} карт. · ${dur(repH*3600000)}</span>
       <button class="rowx" data-act="ask" data-v="report:${rep.ym}" aria-label="Видалити">✕</button>
     </div>` : ""}
   </div>
@@ -804,7 +819,7 @@ function openSheet(kind){
       </div>
       ${sheetBody(kind)}
     </div></div>`;
-  if(kind==="report") DEPTS.forEach(paintRepNorm);
+  if(kind==="report"){ DEPTS.forEach(paintRepNorm); paintRepSpan(); }
 }
 function closeSheet(){ ui.sheet=null; ui.pad=""; ui.snap=null; document.getElementById("sheetHost").innerHTML=""; }
 
@@ -831,15 +846,17 @@ function sheetBody(kind){
     </div>`;
   }
   if(kind==="report"){
-    const ym = ui.month, rep = reportOf(ym), today = dkey(now()), last = lastDay(ym);
-    const max = last<today ? last : today;
-    /* Видайність приходить за минулі дні: сьогоднішня зміна ще триває, і дата
-       «сьогодні» непомітно б її з'їла. Тому за замовчуванням — учора. */
-    const yesterday = dkey(now()-86400000);
-    const def = rep ? rep.through : last<today ? last : yesterday.slice(0,7)===ym ? yesterday : today;
+    /* «До» — як у самому звіті: «до 18» — це дані по 17-те, а 18-те ще
+       рахується зі змін. До 1 числа наступного місяця — увесь місяць.
+       За замовчуванням сьогодні: тобто видайність по вчора, а сьогоднішня
+       зміна, що ще триває, рахується сама. */
+    const ym = ui.month, rep = reportOf(ym), today = dkey(now()), next = addDays(lastDay(ym), 1);
+    const max = next<today ? next : today;
+    const def = rep ? addDays(rep.through, 1) : max;
     const txt = n => String(n).replace(".",",");
-    return `<label class="field"><div class="lab">Дані до (включно)</div>
-        <input type="date" id="fDate" value="${def}" min="${ym}-01" max="${max}"></label>
+    return `<label class="field"><div class="lab">Дані до (не включно)</div>
+        <input type="date" id="fDate" value="${def}" min="${ym}-02" max="${max}"></label>
+      <div class="hint" id="repSpan"></div>
       <div class="rhead"><span></span><span>Картони</span><span>Час</span><span>Норма</span></div>
       ${DEPTS.map(d=>{ const v = rep && rep.depts[d]; return `<div class="rrow">
         <span class="rt">${d}</span>
@@ -1006,6 +1023,7 @@ document.addEventListener("click", ev => {
 /* Норма у формі видайності рахується сама — її можна звірити з колонкою
    NORMA у звіті й одразу побачити помилку в наборі. */
 document.addEventListener("input", ev => {
+  if(ev.target.id==="fDate") paintRepSpan();
   const el = ev.target.closest("[data-rep]");
   if(el) paintRepNorm(el.dataset.rep);
 });
@@ -1016,9 +1034,25 @@ function paintRepNorm(dep){
   out.textContent = ok ? dec(q/h,2) : "—";
   out.style.color = ok ? tone(q/h/normOf(dep)*100) : "";
 }
+/* Дата «до» допустима від 2 числа (тоді звіт лише за 1-ше) до 1 числа
+   наступного місяця (увесь місяць), і не пізніше сьогодні. */
+function okUntil(until, ym){
+  return /^\d{4}-\d{2}-\d{2}$/.test(until) && until >= ym+"-02"
+    && until <= addDays(lastDay(ym), 1) && until <= dkey(now());
+}
+/* Підказка під датою: які саме дні замінить видайність. */
+function paintRepSpan(){
+  const el = document.getElementById("repSpan"); if(!el) return;
+  const ym = ui.month, until = document.getElementById("fDate").value;
+  if(!okUntil(until, ym)){ el.textContent = ""; return; }
+  const through = addDays(until, -1);
+  el.textContent = through===lastDay(ym) ? "Видайність за весь місяць"
+    : "Видайність за "+repSpan(through)+", з "+dLabel(until)+" — зі змін";
+}
 function saveReport(){
-  const ym = ui.month, through = document.getElementById("fDate").value;
-  if(through.slice(0,7)!==ym || through>dkey(now())){ toast("Дата — у цьому місяці, не пізніше сьогодні"); return; }
+  const ym = ui.month, until = document.getElementById("fDate").value;
+  if(!okUntil(until, ym)){ toast("Дата «до» — у межах місяця, не пізніше сьогодні"); return; }
+  const through = addDays(until, -1);
   const depts = {};
   for(const dep of DEPTS){
     const qs = repField(dep,"q").value.trim(), hs = repField(dep,"h").value.trim();
@@ -1034,6 +1068,7 @@ function saveReport(){
 }
 
 document.addEventListener("change", ev => {
+  if(ev.target.id==="fDate") paintRepSpan();   /* деякі телефони шлють для дати лише change */
   const el = ev.target.closest("[data-rate]");
   if(!el) return;
   const val = parseFloat(String(el.value).replace(",","."));
