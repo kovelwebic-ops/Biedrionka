@@ -618,8 +618,37 @@ function dayDetail(s,c){
     ${deptTable(c)}
     ${s.tiers ? earnedRow(shiftPay(c, s.tiers)) : ""}
     <div class="dmeta"><span>${hhmm(s.start)}–${hhmm(s.end)}</span><span>блок ${dur(c.blockMs)}</span></div>
-    <button class="delbtn" data-act="ask" data-v="shift:${s.id}">Видалити зміну</button>
+    <div class="dactions">
+      <button class="delbtn" data-act="ask" data-v="shift:${s.id}">Видалити зміну</button>
+      <button class="detbtn" data-act="dayview" data-v="${s.id}">Детально</button>
+    </div>
   </div>`;
+}
+
+/* Хронологія зміни: початок, відділи з їхніми замовленнями, блоки, кінець.
+   Початок завжди першим, кінець — останнім, хоч би що там з поправленим
+   часом; решта — за часом, і на ту саму хвилину відділ іде перед замовленням. */
+function shiftEvents(s){
+  const mid = [];
+  s.legs.forEach((l,i) => mid.push({t: i===0 ? s.start : l.start, r:0, k:"dept", dept:l.dept}));
+  for(const l of s.legs) for(const o of l.cartons) mid.push({t:o.ts, r:1, k:"order", qty:o.qty});
+  for(const b of s.blocks){
+    const e = b.end==null ? (s.end || now()) : b.end;
+    mid.push({t:b.start, r:1, k:"block", end:e});
+  }
+  mid.sort((a,b) => a.t-b.t || a.r-b.r);
+  return [{t:s.start, k:"start"}, ...mid].concat(s.end ? [{t:s.end, k:"end"}] : []);
+}
+function timelineHtml(s){
+  const row = (cls, t, label, val) =>
+    `<tr class="${cls}"><td>${hhmm(t)}</td><td>${label}</td><td>${val}</td></tr>`;
+  return `<div class="tblwrap"><table class="tbl tl"><tbody>${shiftEvents(s).map(e =>
+      e.k==="start" ? row("tl-edge", e.t, "Початок", "")
+    : e.k==="end"   ? row("tl-edge", e.t, "Кінець", "")
+    : e.k==="dept"  ? row("tl-dept", e.t, "Відділ "+esc(e.dept), "")
+    : e.k==="block" ? row("tl-block", e.t, "Блок до "+hhmm(e.end), dur(e.end-e.t))
+    :                 row("tl-order", e.t, "", nf(e.qty))
+  ).join("")}</tbody></table></div>`;
 }
 
 /* ---------- Статистика ---------- */
@@ -805,7 +834,9 @@ const SHEET_TITLES = {order:"Замовлення", dept:"Відділ", start:"
 function openSheet(kind){
   ui.sheet = kind; ui.pad = "";
   const c = ui.ctx || {};
-  const title = kind!=="confirm" ? (SHEET_TITLES[kind] || "")
+  const day = kind==="day" ? S.shifts.find(s=>s.id===c.id) : null;
+  const title = day ? WD[new Date(day.date+"T12:00:00").getDay()]+" "+dLabel(day.date)
+    : kind!=="confirm" ? (SHEET_TITLES[kind] || "")
     : c.type==="wipe"    ? "Стерти всі дані?"
     : c.type==="restore" ? "Відновити "+nShifts(c.count)+"?"
     : c.type==="order"   ? "Видалити замовлення?"
@@ -911,6 +942,17 @@ function sheetBody(kind){
         ? `<button class="accbtn sm" data-act="dopen">Додати штраф</button>`
         : `<button class="accbtn sm" data-act="doexp">Додати витрату</button>`}`;
   }
+  if(kind==="day"){
+    /* Як «Зведення», лише для завершеної зміни й з її хронологією. */
+    const s = S.shifts.find(x=>x.id===(ui.ctx||{}).id); if(!s) return "";
+    const c = calc(s);
+    return `<div class="stats3">
+      <div><div class="lab">Картони</div><div class="val num">${nf(c.qty)}</div></div>
+      <div><div class="lab">Робота</div><div class="val num">${dur(c.workMs)}</div></div>
+      <div><div class="lab">Блок</div><div class="val num ${c.blockMs>0?"":"off"}">${dur(c.blockMs)}</div></div>
+    </div>
+    ${timelineHtml(s)}`;
+  }
   if(kind==="now"){
     /* Знімок, а не живі числа: порахований один раз при відкритті. */
     const c = ui.snap; if(!c) return "";
@@ -992,6 +1034,7 @@ document.addEventListener("click", ev => {
     case "padok": { const n=parseInt(ui.pad||"0",10); closeSheet(); addOrder(n); break; }
 
     case "openday": ui.openDay = ui.openDay===v ? null : v; render(); break;
+    case "dayview": ui.ctx = {id:v}; openSheet("day"); break;
     case "ask": { const [type,id]=v.split(":"); ui.ctx={type,id}; openSheet("confirm"); break; }
     case "doconfirm": {
       const c = ui.ctx || {};
