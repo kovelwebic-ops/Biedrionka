@@ -190,6 +190,7 @@ table.tl tr.tl-edge+tr.tl-dept td{padding-top:11px}
 .dcard{background:var(--sur);border:1px solid var(--line);border-radius:16px;padding:16px}
 .dc-head{width:100%;display:flex;justify-content:space-between;align-items:baseline;
   gap:10px;text-align:left}
+.dc-leftcol{display:flex;flex-direction:column;gap:8px;min-width:0}
 .dc-left{display:flex;align-items:baseline;gap:10px;min-width:0}
 .dc-id{font:700 22px/1 var(--m);letter-spacing:-.01em}
 .dc-qty{font:600 clamp(13px,4.1vw,17px)/1 var(--m);font-variant-numeric:tabular-nums;color:var(--dim)}

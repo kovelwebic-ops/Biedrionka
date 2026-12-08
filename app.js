@@ -628,7 +628,8 @@ function dayRow(s,c){
 
 /* Запас часу: скільки ще можна простояти без жодного картону, поки відсоток
    відділу не впаде до 100%. Тобто скільки годин заняли б ці картони за
-   нормою, мінус скільки на них уже пішло. Нижче 100% запасу немає. */
+   нормою, мінус скільки на них уже пішло. Нижче 100% запасу немає.
+   Те саме і для зміни у «Зведенні», і для місяця в картці відділу. */
 function reserveMs(r){
   return r.norm>0 && r.pct>=100 ? r.qty/normOf(r.dept)*3600000 - r.workMs : null;
 }
@@ -718,9 +719,12 @@ function viewMonth(){
     ${M.rows.length ? M.rows.map(r=>`
     <div class="dcard">
       <div class="dc-head">
-        <span class="dc-left">
-          <span class="dc-id">${r.dept}</span>
-          <span class="dc-qty num">${nf(r.qty)} карт.</span>
+        <span class="dc-leftcol">
+          <span class="dc-left">
+            <span class="dc-id">${r.dept}</span>
+            <span class="dc-qty num">${nf(r.qty)} карт.</span>
+          </span>
+          ${reserveMs(r)!=null ? `<span class="dc-hour num">запас +${dur(reserveMs(r))}</span>` : ""}
         </span>
         <span class="dc-right">
           <span class="dc-money num">${money(r.pay)}</span>
