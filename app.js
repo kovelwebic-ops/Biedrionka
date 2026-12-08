@@ -19,7 +19,7 @@ const DEF = () => ({
   v:3,
   settings:{rate:"n", lastDept:"P01", theme:"dark"},
   rates:JSON.parse(JSON.stringify(BASE_RATES)),
-  shifts:[], blends:[], penalties:[], expenses:[], reports:[]
+  shifts:[], blends:[], penalties:[], expenses:[], reports:[], plan:null
 });
 
 let S = load();
@@ -39,6 +39,18 @@ function okTiers(t){
     && Object.values(t).every(v => v===0 || v===1 || v===2);
 }
 function okPos(p){ return Number.isInteger(p) && p>0; }
+/* План прикидки ЗП необовʼязковий: зіпсовані дні відкидаємо по одному,
+   зіпсований шаблон чи ставку — повертаємо до автоматичних. */
+function okSpan(x){ return !!x && /^\d{2}:\d{2}$/.test(x.from) && /^\d{2}:\d{2}$/.test(x.to); }
+function normPlan(p){
+  if(!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const days = {};
+  if(p.days && typeof p.days === "object" && !Array.isArray(p.days))
+    for(const [k,v] of Object.entries(p.days))
+      if(/^\d{4}-\d{2}-\d{2}$/.test(k) && (v===null || okSpan(v))) days[k] = v===null ? null : {from:v.from, to:v.to};
+  return {days, tpl: okSpan(p.tpl) ? {from:p.tpl.from, to:p.tpl.to} : null,
+          rate: isNum(p.rate) && p.rate>0 ? p.rate : null};
+}
 function triple(a){ return Array.isArray(a) && a.length===3 && a.every(v=>isNum(v) && v>0); }
 /* Відділ не звіряємо зі списком: у старих даних можуть бути закриті відділи,
    і краще показати їх за типовою ставкою, ніж викинути цілу зміну. */
@@ -103,6 +115,7 @@ function normalize(d){
   base.reports = arr("reports").filter(okReport).map(r =>
     legacy && r.through !== lastDay(r.ym) && r.through.slice(8) !== "01"
       ? {...r, through: addDays(r.through, -1)} : r);
+  base.plan = normPlan(d.plan);
   return base;
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
@@ -303,6 +316,177 @@ function records(){
   }
   return {orders, qty, pay};
 }
+
+/* ============ календар і прикидка ЗП ============ */
+/* Зелений день — є завершена зміна. Сьогоднішня, що ще триває, зеленою не
+   стає: у розрахунку її ще немає, тож у прикидці її можна поставити в план.
+   З plan — це календар вікна прикидки: майбутні дні натискаються. */
+function calGrid(ym, plan, sel){
+  const [y,m] = ym.split("-").map(Number), days = new Date(y,m,0).getDate();
+  const lead = (new Date(y,m-1,1).getDay()+6)%7, today = dkey(now());
+  const done = new Set(S.shifts.filter(s => s.end && s.date.slice(0,7)===ym).map(s => s.date));
+  let h = "";
+  for(let i=0;i<lead;i++) h += "<span></span>";
+  for(let d=1; d<=days; d++){
+    const ds = ym+"-"+pad2(d), c = ["cd"];
+    if(done.has(ds)) c.push("w"); else if(plan && d in plan) c.push("p");
+    if(ds===today) c.push("t");
+    if(sel===d) c.push("sel");
+    if(ds<today && !done.has(ds)) c.push("past");
+    if((lead+d-1)%7===6) c.push("sun");
+    h += plan && !done.has(ds) && ds>=today
+      ? `<button class="${c.join(" ")}" data-act="pday" data-v="${d}">${d}</button>`
+      : `<span class="${c.join(" ")}">${d}</span>`;
+  }
+  return `<div class="cal-wd">${["Пн","Вт","Ср","Чт","Пт","Сб","Нд"].map(w=>`<span>${w}</span>`).join("")}</div>
+    <div class="cal-g${plan?" plan-g":""}">${h}</div>`;
+}
+
+/* Прикидка зберігається (S.plan), але видно її лише у вікні «Прикинути ЗП».
+   У даних — дати «YYYY-MM-DD»: null (за шаблоном) або свій час; ще шаблон і
+   своя ставка, якщо їх задали. Реальна завершена зміна перекриває план на
+   свій день, а минулий день без зміни вже не рахується: зміни тоді не було. */
+function planState(){
+  if(!S.plan) S.plan = {days:{}, tpl:null, rate:null};
+  return S.plan;
+}
+/* Шаблон за замовчуванням — найчастіший час повних змін за два місяці,
+   округлений до 15 хв; якщо таких немає — 06:15–13:45. Поки свого шаблону
+   не задали, він підлаштовується сам. */
+function planTemplate(){
+  const r15 = ts => { const d = new Date(ts); const m = Math.round((d.getHours()*60+d.getMinutes())/15)*15 % 1440;
+    return pad2(Math.floor(m/60))+":"+pad2(m%60); };
+  const since = now() - 60*86400000, cnt = {};
+  for(const s of S.shifts) if(s.end && s.start>=since && s.end-s.start>=6*3600000){
+    const k = r15(s.start)+"-"+r15(s.end); cnt[k] = (cnt[k]||0)+1;
+  }
+  const best = Object.entries(cnt).sort((a,b) => b[1]-a[1])[0];
+  const [from,to] = (best ? best[0] : "06:15-13:45").split("-");
+  return {from, to};
+}
+const planTpl = () => planState().tpl || planTemplate();
+/* Сіра ставка — реальна zł/год за картони по всіх відділах разом. Якщо в
+   місяці ще немає змін — з останнього місяця, де вони були. Рахується щоразу
+   при відкритті, тож без своєї ставки завжди актуальна. */
+function planAvgRate(ym){
+  for(let i=0, m=ym; i<12; i++, m=shiftMonth(m,-1)){
+    const M = monthCalc(m);
+    if(M.workMs>0) return M.pay/(M.workMs/3600000);
+  }
+  return 0;
+}
+/* Години між «06:15» і «13:45»; через північ — теж. */
+function planHours(x){
+  const t = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s||""); return m ? +m[1]*60 + +m[2] : null; };
+  const a = t(x.from), b = t(x.to);
+  if(a==null || b==null) return 0;
+  return ((b-a+1440) % 1440)/60;
+}
+const doneDates = () => new Set(S.shifts.filter(s => s.end).map(s => s.date));
+/* Дні плану, що ще в силі, у місяці ym: { число: null | {from,to} }. */
+function planLive(ym){
+  const days = planState().days, today = dkey(now()), done = doneDates(), out = {};
+  for(const ds in days)
+    if(ds.slice(0,7)===ym && ds>=today && !done.has(ds)) out[+ds.slice(8)] = days[ds];
+  return out;
+}
+/* Прибирає з даних те, що вже не в силі, щоб план не розростався. */
+function planPrune(){
+  if(!S.plan) return false;
+  const today = dkey(now()), done = doneDates();
+  let changed = false;
+  for(const ds of Object.keys(S.plan.days))
+    if(ds<today || done.has(ds)){ delete S.plan.days[ds]; changed = true; }
+  return changed;
+}
+/* Реальний розрахунок місяця (картони, доплата, карти бленду, витрати)
+   плюс план: години × (ставка + доплата за годину). */
+function planCalc(){
+  const p = ui.plan, pl = planState(), M = monthCalc(p.ym);
+  const rate = pl.rate!=null ? pl.rate : p.avg, live = planLive(p.ym), tpl = planTpl();
+  let hrs = 0;
+  for(const d in live) hrs += planHours(live[d] || tpl);
+  const add = hrs*(rate+HOUR_BONUS);
+  return {M, rate, hrs, cnt:Object.keys(live).length, add, total:M.total+add, live, tpl};
+}
+const planKey = d => ui.plan.ym+"-"+pad2(d);
+function openPlan(){
+  if(planPrune()) save();
+  ui.plan = {ym:ui.month, sel:0, avg:planAvgRate(ui.month), skip:null};
+  openSheet("plan");
+}
+/* Перемальовує лише суму, розклад і календар — поля, в які саме пишуть,
+   не чіпає, щоб не губився курсор. */
+function paintPlan(){
+  const p = ui.plan; if(!p || ui.sheet!=="plan") return;
+  const c = planCalc(), pl = planState();
+  document.getElementById("plTotal").textContent = "≈ "+money(c.total);
+  document.getElementById("plBreak").innerHTML = `
+    <div><span>Вже зароблено</span><b class="num">${money(c.M.pay+c.M.bonus)}</b></div>
+    ${c.M.penSum ? `<div><span>Карти бленду</span><b class="num">${money(-c.M.penSum)}</b></div>` : ""}
+    ${c.M.expSum ? `<div><span>Витрати</span><b class="num">${money(-c.M.expSum)}</b></div>` : ""}
+    <div><span>План · ${c.cnt} ${plural(c.cnt,"зміна","зміни","змін")} · ${dur(c.hrs*3600000)}</span><b class="num">+${money(c.add)}</b></div>`;
+  document.getElementById("plRateLab").textContent = pl.rate!=null ? "своя" : "сіра — середня";
+  document.getElementById("plGrid").innerHTML = calGrid(p.ym, c.live, p.sel);
+  document.getElementById("plClear").hidden = !c.cnt;
+  const info = document.getElementById("plDayInfo");
+  if(info){
+    const h = planHours(c.live[p.sel] || c.tpl);
+    info.textContent = dur(h*3600000)+" · ≈ "+money(h*(c.rate+HOUR_BONUS));
+  }
+}
+/* Свій час для затиснутого дня — окремо, бо в цих полях пишуть. */
+function renderPlanDay(){
+  const p = ui.plan, box = document.getElementById("plDay"); if(!p || !box) return;
+  const live = planLive(p.ym);
+  if(!p.sel || !(p.sel in live)){ box.innerHTML = ""; return; }
+  const x = live[p.sel] || planTpl(), ds = planKey(p.sel);
+  box.innerHTML = `<div class="pday">
+    <div class="pday-h"><b>${WD[new Date(ds+"T12:00:00").getDay()]} ${dLabel(ds)}</b><span id="plDayInfo"></span></div>
+    <div class="frow">
+      <label class="field"><div class="lab">Початок</div><input type="time" class="mid" id="plDFrom" value="${x.from}"></label>
+      <label class="field"><div class="lab">Кінець</div><input type="time" class="mid" id="plDTo" value="${x.to}"></label>
+    </div>
+    <button class="altbtn neg" data-act="pdayrm">Прибрати з плану</button>
+  </div>`;
+}
+function onPlanInput(ev){
+  const p = ui.plan, pl = planState(), id = ev.target.id; if(!p) return;
+  if(id==="plFrom" || id==="plTo"){
+    const f = document.getElementById("plFrom").value, t = document.getElementById("plTo").value;
+    if(!f || !t) return;
+    pl.tpl = {from:f, to:t};
+    if(p.sel && pl.days[planKey(p.sel)]===null){      /* день за шаблоном — його поля теж слідом */
+      const a = document.getElementById("plDFrom"), b = document.getElementById("plDTo");
+      if(a && b){ a.value = f; b.value = t; }
+    }
+  } else if(id==="plRate"){
+    const n = parseNum(ev.target.value);
+    pl.rate = n>0 ? n : null;             /* стер — знову сіра актуальна середня */
+  } else if(id==="plDFrom" || id==="plDTo"){
+    const f = document.getElementById("plDFrom").value, t = document.getElementById("plDTo").value, k = planKey(p.sel);
+    if(!f || !t || !(k in pl.days)) return;
+    pl.days[k] = {from:f, to:t};
+  } else return;
+  save(); paintPlan();
+}
+/* Затиснув день — свій час. Ігноруємо лише той дотик, яким закінчився
+   сам затиск (на тому ж дні); наступні тики — звичайні. */
+let planPress = null;
+document.addEventListener("pointerdown", ev => {
+  const el = ev.target.closest(".plan-g [data-act='pday']"); if(!el) return;
+  clearTimeout(planPress);
+  planPress = setTimeout(() => {
+    const p = ui.plan; if(!p) return;
+    const d = +el.dataset.v, pl = planState(), k = planKey(d);
+    p.skip = {d, until:Date.now()+1500};   /* відпускання пальця — не тик */
+    if(!(k in pl.days)) pl.days[k] = null;
+    p.sel = d; save(); renderPlanDay(); paintPlan();
+    try{ navigator.vibrate && navigator.vibrate(15); }catch(e){}
+  }, 450);
+});
+for(const t of ["pointerup","pointercancel"]) document.addEventListener(t, () => clearTimeout(planPress));
+document.addEventListener("contextmenu", ev => { if(ev.target.closest(".plan-g")) ev.preventDefault(); });
 
 /* ============ бленди ============ */
 /* Бленди живуть у межах свого місяця: наприкінці місяця вони закриваються,
@@ -789,6 +973,11 @@ function viewMonth(){
     </div>` : ""}
   </div>
 
+  <div class="sect">
+    <div class="sect-head"><span>Календар</span>${ui.month>=ymOf(new Date()) ? `<button data-act="plan">Прикинути ЗП</button>` : ""}</div>
+    ${calGrid(ui.month)}
+  </div>
+
   ${recordsHtml()}`;
 }
 /* Рядок штрафу чи витрати. Червоний лише штраф: витрата — не покарання. */
@@ -872,7 +1061,7 @@ function viewSettings(){
 /* ============ шторки ============ */
 const SHEET_TITLES = {order:"Замовлення", dept:"Відділ", start:"Початок зміни",
   finish:"Завершити зміну", blend:"Бленд", pen:"Карта бленду", exp:"Витрата", now:"Зведення",
-  block:"Блокування", report:"Видайність"};
+  block:"Блокування", report:"Видайність", plan:"Прикидка ЗП"};
 
 function openSheet(kind){
   ui.sheet = kind; ui.pad = "";
@@ -896,8 +1085,9 @@ function openSheet(kind){
       ${sheetBody(kind)}
     </div></div>`;
   if(kind==="report"){ DEPTS.forEach(paintRepNorm); paintRepSpan(); }
+  if(kind==="plan"){ renderPlanDay(); paintPlan(); }
 }
-function closeSheet(){ ui.sheet=null; ui.pad=""; ui.snap=null; document.getElementById("sheetHost").innerHTML=""; }
+function closeSheet(){ ui.sheet=null; ui.pad=""; ui.snap=null; ui.plan=null; document.getElementById("sheetHost").innerHTML=""; }
 
 /* Сьогодні — але в межах місяця, який зараз відкритий. Інакше доданий запис
    мовчки зникне: списки блендів і штрафів показують лише свій місяць. */
@@ -986,6 +1176,25 @@ function sheetBody(kind){
       ${kind==="pen"
         ? `<button class="accbtn sm" data-act="dopen">Додати штраф</button>`
         : `<button class="accbtn sm" data-act="doexp">Додати витрату</button>`}`;
+  }
+  if(kind==="plan"){
+    const p = ui.plan; if(!p) return "";
+    const pl = planState(), tpl = planTpl();
+    return `<div class="est-top">
+        <div class="lab">Орієнтовно за ${MONTHS[+p.ym.slice(5)-1].toLowerCase()}</div>
+        <div class="val num" id="plTotal"></div>
+      </div>
+      <div class="pbreak" id="plBreak"></div>
+      <div class="est-set">
+        <div class="est-row"><span>Шаблон</span>
+          <span class="est-tpl"><input type="time" id="plFrom" value="${tpl.from}"> – <input type="time" id="plTo" value="${tpl.to}"></span></div>
+        <div class="est-row"><span>Ставка, zł/год <small id="plRateLab"></small></span>
+          <input id="plRate" inputmode="decimal" placeholder="${dec(p.avg,2)}" value="${pl.rate!=null?dec(pl.rate,2):""}" aria-label="Ставка"></div>
+      </div>
+      <div id="plGrid"></div>
+      <div id="plDay"></div>
+      <button class="altbtn" id="plClear" data-act="planclear">Очистити план</button>
+      <div class="est-note">Тик — зміна за шаблоном, ще тик — прибрати, затисни — свій час.</div>`;
   }
   if(kind==="rec"){
     /* Одразу після рекорду — з попереднім для порівняння й «Пропустити»;
@@ -1094,6 +1303,26 @@ document.addEventListener("click", ev => {
     case "openday": ui.openDay = ui.openDay===v ? null : v; render(); break;
     case "dayview": ui.ctx = {id:v}; openSheet("day"); break;
     case "recpos": ui.ctx = {id:v}; openSheet("rec"); break;
+    case "plan": openPlan(); break;
+    case "pday": {
+      const p = ui.plan; if(!p) break;
+      if(p.skip && p.skip.d===+v && Date.now()<p.skip.until){ p.skip = null; break; }
+      const pl = planState(), d = +v, k = planKey(d);
+      if(k in pl.days){ delete pl.days[k]; if(p.sel===d){ p.sel = 0; renderPlanDay(); } }
+      else pl.days[k] = null;
+      save(); paintPlan(); break;
+    }
+    case "pdayrm": {
+      const p = ui.plan; if(!p) break;
+      delete planState().days[planKey(p.sel)]; p.sel = 0;
+      save(); renderPlanDay(); paintPlan(); break;
+    }
+    case "planclear": {                       /* лише дні цього місяця; шаблон і ставка лишаються */
+      const p = ui.plan; if(!p) break;
+      const pl = planState();
+      for(const k of Object.keys(pl.days)) if(k.slice(0,7)===p.ym) delete pl.days[k];
+      p.sel = 0; save(); renderPlanDay(); paintPlan(); break;
+    }
     case "dopos": {
       const f = findOrderAll((ui.ctx||{}).id); if(!f){ closeSheet(); break; }
       const t = document.getElementById("fPos").value.trim();
@@ -1146,6 +1375,7 @@ document.addEventListener("click", ev => {
 /* Норма у формі видайності рахується сама — її можна звірити з колонкою
    NORMA у звіті й одразу побачити помилку в наборі. */
 document.addEventListener("input", ev => {
+  if(ui.sheet==="plan") onPlanInput(ev);
   if(ev.target.id==="fDate") paintRepSpan();
   const el = ev.target.closest("[data-rep]");
   if(el) paintRepNorm(el.dataset.rep);
@@ -1210,6 +1440,7 @@ function saveReport(){
 }
 
 document.addEventListener("change", ev => {
+  if(ui.sheet==="plan") onPlanInput(ev);        /* час на деяких телефонах приходить лише через change */
   if(ev.target.id==="fDate") paintRepSpan();   /* деякі телефони шлють для дати лише change */
   const el = ev.target.closest("[data-rate]");
   if(!el) return;
