@@ -819,16 +819,27 @@ function reserveMs(r){
   return r.norm>0 && r.pct>=100 ? r.qty/normOf(r.dept)*3600000 - r.workMs : null;
 }
 
+/* Навпаки, нижче 100%: скільки картонів треба зробити просто зараз, щоб
+   повернути відділ до 100%. Вгору до цілого; мізерний допуск — щоб похибка
+   ділення не додала зайвий картон. */
+function shortQty(r){
+  return r.norm>0 && r.pct<100 ? Math.max(1, Math.ceil(r.norm - r.qty - 1e-6)) : 0;
+}
+function reserveCell(r){
+  const res = reserveMs(r), n = shortQty(r);
+  return res!=null ? `<td class="res">+${dur(res)}</td>`
+    : n ? `<td class="res">−${nf(n)} карт.</td>` : `<td class="res-no">—</td>`;
+}
+
 /* Розклад по відділах — однаковий у деталях зміни та у зведенні під час зміни.
    Запас — лише у зведенні: в історії зміна вже закрита, і запасати нічого. */
 function deptTable(c, withReserve){
   return `<div class="tblwrap"><table class="tbl">
     <thead><tr><th>Відділ</th><th>Карт</th><th>Час</th><th>%</th>${withReserve?"<th>Запас</th>":""}</tr></thead>
     <tbody>
-      ${c.rows.filter(r=>r.qty>0||r.workMs>60000).map(r=>{ const res = withReserve ? reserveMs(r) : null; return `<tr>
+      ${c.rows.filter(r=>r.qty>0||r.workMs>60000).map(r=>`<tr>
         <td>${r.dept}</td><td>${nf(r.qty)}</td><td>${dur(r.workMs)}</td>
-        <td style="color:${tone(r.pct)}">${r.norm>0?pctNum(r.pct)+"%":"—"}</td>${withReserve
-          ? `<td class="${res==null?"res-no":"res"}">${res==null?"—":"+"+dur(res)}</td>` : ""}</tr>`; }).join("")}
+        <td style="color:${tone(r.pct)}">${r.norm>0?pctNum(r.pct)+"%":"—"}</td>${withReserve ? reserveCell(r) : ""}</tr>`).join("")}
     </tbody>
   </table></div>`;
 }
