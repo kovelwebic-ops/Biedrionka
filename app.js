@@ -179,7 +179,8 @@ function toast(msg){
 function rateOf(dept){ const r = S.rates[dept] || BASE_RATES.P01; return r[S.settings.rate]; }
 function normOf(dept){ const r = S.rates[dept] || BASE_RATES.P01; return r.norm[0]; }
 function tierIndex(pct){ return pct>=130 ? 2 : pct>=115 ? 1 : 0; }
-function tone(p){ return p<100?"var(--dim)" : p<115?"var(--t100)" : p<130?"var(--t115)" : "var(--t130)"; }
+/* Норма виконана — один зелений незалежно від планки, ні — сірий. */
+function tone(p){ return p<100 ? "var(--dim)" : "var(--norm)"; }
 function pctNum(pct){ return pct>=1000 ? "999+" : Math.round(pct); }
 
 const activeShift = () => S.shifts.find(s => !s.end) || null;

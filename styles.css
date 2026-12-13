@@ -4,7 +4,7 @@
   --txt:#F1F3F5; --dim:#8F98A1; --dim2:#5D656D;
   --acc:#4ADE80; --ink:#08210F; --neg:#FF6B5A; --stripe:#23272E;
   --plan:#F2C230;
-  --t100:#8FD9A8; --t115:#4ADE80; --t130:#22C55E;
+  --norm:#22C55E;
   color-scheme:dark;
   --f:Commissioner,system-ui,-apple-system,"Segoe UI",sans-serif;
   --m:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
@@ -14,7 +14,7 @@ html[data-theme="light"]{
   --txt:#15171A; --dim:#6A7076; --dim2:#9BA1A7;
   --acc:#1FA05C; --ink:#F2FBF5; --neg:#D33A26; --stripe:#E5E5DF;
   --plan:#E0A800;
-  --t100:#5FB57F; --t115:#1FA05C; --t130:#157F46;
+  --norm:#157F46;
   color-scheme:light;
 }
 
