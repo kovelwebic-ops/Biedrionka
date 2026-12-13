@@ -392,20 +392,15 @@ button.cd{width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-cal
 /* ========== графік норми ========== */
 /* Кольори відділів (--cPxx) підібрані так, щоб розрізнялась кожна пара на
    обох темах, зокрема при дальтонізмі: лінії тут перетинаються. */
-.nc-date{font:600 12px/1 var(--m);font-style:normal;color:var(--dim)}
-.nc{position:relative;height:190px;margin:20px 6px 0 34px;touch-action:pan-y;cursor:crosshair;
-  -webkit-user-select:none;user-select:none}
-.nc i{position:absolute;font-style:normal;pointer-events:none}
+.nc{position:relative;height:170px;margin:16px 6px 0 32px}
+.nc i{position:absolute;font-style:normal}
 .nc svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .nc path{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .nc-y{left:0;right:0;border-top:1px dashed var(--line)}
 .nc-y b{position:absolute;right:100%;top:0;margin-right:8px;transform:translateY(-50%);
   font:500 11px/1 var(--m);color:var(--dim)}
-.nc-d{bottom:-20px;transform:translateX(-50%);font:500 11px/1 var(--m);color:var(--dim2)}
-.nc-x{top:0;bottom:0;width:1px;margin-left:-.5px;background:var(--dim2)}
+.nc-d{top:100%;margin-top:8px;transform:translateX(-50%);font:500 11px/1 var(--m);color:var(--dim2)}
 .nc-dot{width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
-.nc-leg{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:12px 8px;margin-top:38px}
-.nc-leg div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px 7px}
-.nc-leg i{width:14px;height:3px;border-radius:2px}
-.nc-leg span{font:600 12px/1 var(--m);color:var(--dim)}
-.nc-leg b{grid-column:1/-1;font:700 16px/1 var(--m);font-variant-numeric:tabular-nums;color:var(--txt)}
+.nc-leg{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;margin-top:36px}
+.nc-leg span{display:flex;align-items:center;gap:7px;font:600 12px/1 var(--m);color:var(--dim)}
+.nc-leg i{width:10px;height:10px;border-radius:3px}

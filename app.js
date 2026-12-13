@@ -361,64 +361,32 @@ function smoothPath(p){
   return d;
 }
 const lineColor = dept => DEPTS.includes(dept) ? "var(--c"+dept+")" : "var(--dim)";
-/* Те, що намальовано зараз: за ним дотик знаходить день. */
-let chart = null;
+/* Лише картинка: видно, куди рухалась норма, а самі відсотки — у картках. */
 function normChart(ym){
-  const s = normSeries(ym);
-  chart = null;
-  if(s.days.length<2 || !s.lines.length) return "";
+  const s = normSeries(ym), end = s.days.length-1;
+  if(end<1 || !s.lines.length) return "";
   const all = s.lines.flatMap(l => l.v).filter(v => v!=null), clamp = (v,a,b) => Math.max(a, Math.min(b, v));
   /* Пороги видно завжди, а дике число першого дня не сплющує решту: воно
-     впирається в край, справжнє — у підписі. */
-  const lo = clamp(Math.floor((Math.min(...all)-5)/10)*10, 50, 90), hi = clamp(Math.ceil((Math.max(...all)+5)/10)*10, 140, 180);
-  const last = Math.max(7, s.days[s.days.length-1]);
-  const X = d => (d-1)/(last-1)*100, Y = v => (hi-clamp(v,lo,hi))/(hi-lo)*100;
-  chart = {...s, X, Y};
+     впирається в край. */
+  const lo = clamp(Math.floor((Math.min(...all)-3)/5)*5, 50, 95), hi = clamp(Math.ceil((Math.max(...all)+3)/5)*5, 135, 180);
+  const last = Math.max(7, s.days[end]);
+  const X = d => ((d-1)/(last-1)*100).toFixed(2), Y = v => ((hi-clamp(v,lo,hi))/(hi-lo)*100).toFixed(2);
   const paths = s.lines.map(l => {
     const runs = [[]];
-    l.v.forEach((v,i) => v==null ? runs.push([]) : runs[runs.length-1].push([X(s.days[i]), Y(v)]));
+    l.v.forEach((v,i) => v==null ? runs.push([]) : runs[runs.length-1].push([+X(s.days[i]), +Y(v)]));
     return `<path d="${runs.map(smoothPath).join("")}" style="stroke:${lineColor(l.dept)}"/>`;
   }).join("");
-  const ticks = [1,5,10,15,20,25,30].filter(d => d<=last);
   return `<div class="sect">
-    <div class="sect-head"><span>Норма за місяць</span><i class="num nc-date" id="ncDate"></i></div>
-    <div class="nc" id="nc">
-      ${TIERS.map(t => `<i class="nc-y" style="top:${Y(t).toFixed(2)}%"><b>${t}</b></i>`).join("")}
+    <div class="sect-head"><span>Норма за місяць</span></div>
+    <div class="nc">
+      ${TIERS.map(t => `<i class="nc-y" style="top:${Y(t)}%"><b>${t}</b></i>`).join("")}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
-      <i class="nc-x" id="ncLine"></i>
-      ${s.lines.map(l => `<i class="nc-dot" style="background:${lineColor(l.dept)}"></i>`).join("")}
-      ${ticks.map(d => `<i class="nc-d" style="left:${X(d).toFixed(2)}%">${d}</i>`).join("")}
+      ${s.lines.map(l => `<i class="nc-dot" style="left:${X(s.days[end])}%;top:${Y(l.v[end])}%;background:${lineColor(l.dept)}"></i>`).join("")}
+      ${[1,5,10,15,20,25,30].filter(d => d<=last).map(d => `<i class="nc-d" style="left:${X(d)}%">${d}</i>`).join("")}
     </div>
-    <div class="nc-leg">${s.lines.map(l => `<div><i style="background:${lineColor(l.dept)}"></i><span>${esc(l.dept)}</span><b class="num"></b></div>`).join("")}</div>
+    <div class="nc-leg">${s.lines.map(l => `<span><i style="background:${lineColor(l.dept)}"></i>${esc(l.dept)}</span>`).join("")}</div>
   </div>`;
 }
-/* Ставить точки й підписи на день i; без i — на останній. */
-function paintChart(i){
-  const c = chart, box = document.getElementById("nc"); if(!c || !box) return;
-  const end = c.days.length-1, k = i==null ? end : i, x = c.X(c.days[k]).toFixed(2)+"%";
-  document.getElementById("ncDate").textContent = dLabel(c.ym+"-"+pad2(c.days[k]));
-  const line = document.getElementById("ncLine"); line.style.left = x; line.hidden = k===end;
-  const dots = box.querySelectorAll(".nc-dot"), vals = document.querySelectorAll(".nc-leg b");
-  c.lines.forEach((l,n) => {
-    const v = l.v[k], dot = dots[n];
-    dot.hidden = v==null;
-    if(v!=null){ dot.style.left = x; dot.style.top = c.Y(v).toFixed(2)+"%"; }
-    vals[n].textContent = v==null ? "—" : pctNum(v)+"%";
-  });
-}
-function chartAt(ev){
-  const box = ev.target.closest && ev.target.closest("#nc"); if(!box || !chart) return false;
-  const r = box.getBoundingClientRect(), x = (ev.clientX-r.left)/r.width*100;
-  let best = 0;
-  chart.days.forEach((d,i) => { if(Math.abs(chart.X(d)-x) < Math.abs(chart.X(chart.days[best])-x)) best = i; });
-  paintChart(best);
-  return true;
-}
-/* Мишею — наведення, пальцем — дотик або рух убік. Прокрутка сторінки
-   (pointercancel) вибір скидає. */
-document.addEventListener("pointermove", ev => { if(!chartAt(ev) && ev.pointerType==="mouse" && chart) paintChart(); });
-document.addEventListener("pointercancel", () => { if(chart) paintChart(); });
-document.addEventListener("click", chartAt);
 
 /* ============ календар і прикидка ЗП ============ */
 /* Зелений день — є завершена зміна. Сьогоднішня, що ще триває, зеленою не
@@ -768,7 +736,6 @@ function render(){
     `<div class="page" id="page">` + pageHtml() + `</div>`;
   document.getElementById("dockHost").innerHTML = dockHtml();
   const page = document.getElementById("page"), dock = document.querySelector(".dock");
-  paintChart();
   requestAnimationFrame(()=>{ page.style.paddingBottom = (dock.offsetHeight + 26) + "px"; });
 }
 
