@@ -399,8 +399,7 @@ button.cd{width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-cal
 .nc-y{left:0;right:0;border-top:1px dashed var(--line)}
 .nc-y b{position:absolute;right:100%;top:0;margin-right:8px;transform:translateY(-50%);
   font:500 11px/1 var(--m);color:var(--dim)}
-.nc-d{top:100%;margin-top:8px;transform:translateX(-50%);font:500 11px/1 var(--m);color:var(--dim2)}
 .nc-dot{width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
-.nc-leg{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;margin-top:36px}
+.nc-leg{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;margin-top:30px}
 .nc-leg span{display:flex;align-items:center;gap:7px;font:600 12px/1 var(--m);color:var(--dim)}
 .nc-leg i{width:10px;height:10px;border-radius:3px}

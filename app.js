@@ -382,7 +382,6 @@ function normChart(ym){
       ${TIERS.map(t => `<i class="nc-y" style="top:${Y(t)}%"><b>${t}</b></i>`).join("")}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
       ${s.lines.map(l => `<i class="nc-dot" style="left:${X(s.days[end])}%;top:${Y(l.v[end])}%;background:${lineColor(l.dept)}"></i>`).join("")}
-      ${[1,5,10,15,20,25,30].filter(d => d<=last).map(d => `<i class="nc-d" style="left:${X(d)}%">${d}</i>`).join("")}
     </div>
     <div class="nc-leg">${s.lines.map(l => `<span><i style="background:${lineColor(l.dept)}"></i>${esc(l.dept)}</span>`).join("")}</div>
   </div>`;
