@@ -318,6 +318,108 @@ function records(){
   return {orders, qty, pay};
 }
 
+/* ============ графік норми ============ */
+/* Відсоток кожного відділу, накопичений з 1 числа до кінця кожного дня зі
+   зміною, — саме він вирішує планку, і остання точка збігається з карткою
+   відділу. Видайність дає лише суму за період, тож до її дати лінія йде за
+   змінами, а від неї — за звітом. Менше пів години на відділі — ще не норма,
+   а випадкове число, тому такого на графіку немає. */
+function normSeries(ym){
+  const rep = reportOf(ym), byDay = {};
+  for(const s of S.shifts) if(s.end && s.date.slice(0,7)===ym) (byDay[s.date] = byDay[s.date]||[]).push(s);
+  if(rep && !byDay[rep.through]) byDay[rep.through] = [];
+  const days = Object.keys(byDay).sort(), vals = {};
+  let acc = {};
+  const add = (dept, qty, norm, ms) => {
+    const a = acc[dept] || (acc[dept] = {qty:0, norm:0, ms:0});
+    a.qty += qty; a.norm += norm; a.ms += ms;
+  };
+  days.forEach((ds,i) => {
+    if(rep && ds===rep.through){
+      acc = {};
+      for(const [dept,d] of Object.entries(rep.depts)) add(dept, d.qty, d.h*normOf(dept), d.h*3600000);
+    } else for(const s of byDay[ds]) for(const r of calc(s).rows) add(r.dept, r.qty, r.norm, r.workMs);
+    for(const dept in acc) if(acc[dept].ms>=1800000)
+      (vals[dept] = vals[dept] || Array(days.length).fill(null))[i] = acc[dept].qty/acc[dept].norm*100;
+  });
+  return {days: days.map(ds => +ds.slice(8)), ym,
+    lines: Object.keys(vals).sort().filter(d => vals[d][days.length-1]!=null).map(dept => ({dept, v:vals[dept]}))};
+}
+/* Плавна крива, що проходить рівно через точки й не вигинається за них. */
+function smoothPath(p){
+  const n = p.length;
+  if(n<2) return "";
+  const s = [], m = [];
+  for(let i=0;i<n-1;i++) s.push((p[i+1][1]-p[i][1])/(p[i+1][0]-p[i][0]));
+  for(let i=0;i<n;i++) m.push(i===0 ? s[0] : i===n-1 ? s[n-2] : s[i-1]*s[i]<=0 ? 0 : 2*s[i-1]*s[i]/(s[i-1]+s[i]));
+  const f = v => v.toFixed(2);
+  let d = "M"+f(p[0][0])+" "+f(p[0][1]);
+  for(let i=0;i<n-1;i++){
+    const h = (p[i+1][0]-p[i][0])/3;
+    d += "C"+f(p[i][0]+h)+" "+f(p[i][1]+m[i]*h)+" "+f(p[i+1][0]-h)+" "+f(p[i+1][1]-m[i+1]*h)+" "+f(p[i+1][0])+" "+f(p[i+1][1]);
+  }
+  return d;
+}
+const lineColor = dept => DEPTS.includes(dept) ? "var(--c"+dept+")" : "var(--dim)";
+/* Те, що намальовано зараз: за ним дотик знаходить день. */
+let chart = null;
+function normChart(ym){
+  const s = normSeries(ym);
+  chart = null;
+  if(s.days.length<2 || !s.lines.length) return "";
+  const all = s.lines.flatMap(l => l.v).filter(v => v!=null), clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+  /* Пороги видно завжди, а дике число першого дня не сплющує решту: воно
+     впирається в край, справжнє — у підписі. */
+  const lo = clamp(Math.floor((Math.min(...all)-5)/10)*10, 50, 90), hi = clamp(Math.ceil((Math.max(...all)+5)/10)*10, 140, 180);
+  const last = Math.max(7, s.days[s.days.length-1]);
+  const X = d => (d-1)/(last-1)*100, Y = v => (hi-clamp(v,lo,hi))/(hi-lo)*100;
+  chart = {...s, X, Y};
+  const paths = s.lines.map(l => {
+    const runs = [[]];
+    l.v.forEach((v,i) => v==null ? runs.push([]) : runs[runs.length-1].push([X(s.days[i]), Y(v)]));
+    return `<path d="${runs.map(smoothPath).join("")}" style="stroke:${lineColor(l.dept)}"/>`;
+  }).join("");
+  const ticks = [1,5,10,15,20,25,30].filter(d => d<=last);
+  return `<div class="sect">
+    <div class="sect-head"><span>Норма за місяць</span><i class="num nc-date" id="ncDate"></i></div>
+    <div class="nc" id="nc">
+      ${TIERS.map(t => `<i class="nc-y" style="top:${Y(t).toFixed(2)}%"><b>${t}</b></i>`).join("")}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
+      <i class="nc-x" id="ncLine"></i>
+      ${s.lines.map(l => `<i class="nc-dot" style="background:${lineColor(l.dept)}"></i>`).join("")}
+      ${ticks.map(d => `<i class="nc-d" style="left:${X(d).toFixed(2)}%">${d}</i>`).join("")}
+    </div>
+    <div class="nc-leg">${s.lines.map(l => `<div><i style="background:${lineColor(l.dept)}"></i><span>${esc(l.dept)}</span><b class="num"></b></div>`).join("")}</div>
+  </div>`;
+}
+/* Ставить точки й підписи на день i; без i — на останній. */
+function paintChart(i){
+  const c = chart, box = document.getElementById("nc"); if(!c || !box) return;
+  const end = c.days.length-1, k = i==null ? end : i, x = c.X(c.days[k]).toFixed(2)+"%";
+  document.getElementById("ncDate").textContent = dLabel(c.ym+"-"+pad2(c.days[k]));
+  const line = document.getElementById("ncLine"); line.style.left = x; line.hidden = k===end;
+  const dots = box.querySelectorAll(".nc-dot"), vals = document.querySelectorAll(".nc-leg b");
+  c.lines.forEach((l,n) => {
+    const v = l.v[k], dot = dots[n];
+    dot.hidden = v==null;
+    if(v!=null){ dot.style.left = x; dot.style.top = c.Y(v).toFixed(2)+"%"; }
+    vals[n].textContent = v==null ? "—" : pctNum(v)+"%";
+  });
+}
+function chartAt(ev){
+  const box = ev.target.closest && ev.target.closest("#nc"); if(!box || !chart) return false;
+  const r = box.getBoundingClientRect(), x = (ev.clientX-r.left)/r.width*100;
+  let best = 0;
+  chart.days.forEach((d,i) => { if(Math.abs(chart.X(d)-x) < Math.abs(chart.X(chart.days[best])-x)) best = i; });
+  paintChart(best);
+  return true;
+}
+/* Мишею — наведення, пальцем — дотик або рух убік. Прокрутка сторінки
+   (pointercancel) вибір скидає. */
+document.addEventListener("pointermove", ev => { if(!chartAt(ev) && ev.pointerType==="mouse" && chart) paintChart(); });
+document.addEventListener("pointercancel", () => { if(chart) paintChart(); });
+document.addEventListener("click", chartAt);
+
 /* ============ календар і прикидка ЗП ============ */
 /* Зелений день — є завершена зміна. Сьогоднішня, що ще триває, зеленою не
    стає: у розрахунку її ще немає, тож у прикидці її можна поставити в план.
@@ -666,6 +768,7 @@ function render(){
     `<div class="page" id="page">` + pageHtml() + `</div>`;
   document.getElementById("dockHost").innerHTML = dockHtml();
   const page = document.getElementById("page"), dock = document.querySelector(".dock");
+  paintChart();
   requestAnimationFrame(()=>{ page.style.paddingBottom = (dock.offsetHeight + 26) + "px"; });
 }
 
@@ -989,6 +1092,8 @@ function viewMonth(){
     <div class="sect-head"><span>Календар</span>${ui.month>=ymOf(new Date()) ? `<button data-act="plan">Прикинути ЗП</button>` : ""}</div>
     ${calGrid(ui.month)}
   </div>
+
+  ${normChart(ui.month)}
 
   ${recordsHtml()}`;
 }
