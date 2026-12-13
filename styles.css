@@ -150,10 +150,10 @@ input,textarea{font-family:inherit}
 /* Без min-width: у шторці на вузькому телефоні таблиця ставала ширшою
    за екран і колонку % обрізало. Чотири короткі колонки вміщаються й так. */
 table.tbl{width:100%;border-collapse:collapse;
-  font:500 13px/1 var(--m);font-variant-numeric:tabular-nums}
+  font:500 clamp(11.5px,3.6vw,13px)/1 var(--m);font-variant-numeric:tabular-nums}
 /* Одна лінія — під заголовком. Між рядками й над «Зароблено» її немає. */
-table.tbl th{text-align:right;padding:8px 0 10px;font:600 10px/1 var(--m);
-  letter-spacing:.12em;text-transform:uppercase;color:var(--dim2);
+table.tbl th{text-align:right;padding:8px 0 10px;font:600 clamp(9px,2.8vw,10px)/1 var(--m);
+  letter-spacing:.08em;text-transform:uppercase;color:var(--dim2);
   border-bottom:1px solid var(--line)}
 table.tbl th:first-child{text-align:left}
 table.tbl td{padding:11px 0 0;text-align:right;white-space:nowrap}

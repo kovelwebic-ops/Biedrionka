@@ -934,14 +934,21 @@ function reserveCell(r){
     : n ? `<td class="res">−${nf(n)} карт.</td>` : `<td class="res-no">—</td>`;
 }
 
+/* Норма, як її рахує видайність: фактичні картони за годину. Сміттєве число
+   перших секунд ховаємо так само, як дикий відсоток. */
+function tempoNum(r){
+  const t = r.workMs>0 ? Math.round(r.qty/(r.workMs/3600000)) : null;
+  return t==null ? "—" : t>=1000 ? "999+" : t;
+}
+
 /* Розклад по відділах — однаковий у деталях зміни та у зведенні під час зміни.
    Запас — лише у зведенні: в історії зміна вже закрита, і запасати нічого. */
 function deptTable(c, withReserve){
   return `<div class="tblwrap"><table class="tbl">
-    <thead><tr><th>Відділ</th><th>Карт</th><th>Час</th><th>%</th>${withReserve?"<th>Запас</th>":""}</tr></thead>
+    <thead><tr><th>Відділ</th><th>Карт</th><th>Час</th><th>Норма</th><th>%</th>${withReserve?"<th>Запас</th>":""}</tr></thead>
     <tbody>
       ${c.rows.filter(r=>r.qty>0||r.workMs>60000).map(r=>`<tr>
-        <td>${r.dept}</td><td>${nf(r.qty)}</td><td>${dur(r.workMs)}</td>
+        <td>${r.dept}</td><td>${nf(r.qty)}</td><td>${dur(r.workMs)}</td><td>${tempoNum(r)}</td>
         <td style="color:${tone(r.pct)}">${r.norm>0?pctNum(r.pct)+"%":"—"}</td>${withReserve ? reserveCell(r) : ""}</tr>`).join("")}
     </tbody>
   </table></div>`;
