@@ -794,7 +794,7 @@ function viewShift(){
     </div>`).join("") : `<div class="blank">Замовлень ще немає</div>`}
   </div>
 
-  <button class="snapbtn" data-act="snapshot">Зведення</button>`;
+  <button class="snapbtn" data-act="block">${blocked?I_PLAY+"Продовжити":I_PAUSE+"Блокування"}</button>`;
 }
 
 function idleShift(){
@@ -827,7 +827,7 @@ function dockHtml(){
           ${blocked?"Продовжити роботу":"+ Замовлення"}</button>
         <div class="subrow">
           <button class="subbtn" data-act="sheet" data-v="dept">Відділ</button>
-          <button class="subbtn" data-act="block">${blocked?I_PLAY+"Продовжити":I_PAUSE+"Блокування"}</button>
+          <button class="subbtn" data-act="snapshot">Зведення</button>
           <button class="subbtn" data-act="sheet" data-v="finish">Завершити</button>
         </div>
       </div>`;

@@ -103,10 +103,8 @@ input,textarea{font-family:inherit}
 .mainbtn.hold{background:var(--sur2);color:var(--txt)}
 .mainbtn.start{min-height:64px;font-size:19px}
 .subrow{display:flex;gap:8px;margin-top:10px}
-/* Іконка й підпис — один рядок: інакше на вузькому екрані «Блокування»
-   переносилось під іконку. Ширина ділиться за вмістом (1 1 auto), а не
-   порівну: на 320px три рівні третини не вміщають «Блокування» з іконкою,
-   хоча «Відділ» має зайвих ~40px. */
+/* Підпис в один рядок, ширина ділиться за вмістом (1 1 auto), а не порівну:
+   так на 320px вміщаються всі три кнопки. */
 .subbtn{flex:1 1 auto;min-width:0;min-height:50px;padding:0 4px;border-radius:12px;
   border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
   white-space:nowrap;font:600 clamp(12px,3.9vw,13.5px)/1 var(--f);color:var(--dim)}
@@ -346,7 +344,7 @@ input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px;bord
 .ordask b{font:700 26px/1 var(--m);color:var(--txt)}
 .warn{margin:-4px 0 16px;font:400 13px/1.4 var(--f);color:var(--dim)}
 
-/* зведення під час зміни */
+/* блокування — під списком замовлень (у панелі внизу — «Зведення», ним користуються частіше) */
 .snapbtn{width:100%;margin-top:20px;padding:16px;border-radius:12px;
   border:1px solid var(--line);font:600 14px/1 var(--f);color:var(--dim)}
 .snapbtn:active{background:var(--sur2)}

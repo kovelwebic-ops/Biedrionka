@@ -3,7 +3,7 @@
    тож програма відкривається одразу, навіть без інтернету.
    VERSION ставить .claude/tools/build.sh — відбиток файлів. Змінився він —
    браузер сам бере новий sw.js, той докачує нову версію й прибирає стару. */
-const VERSION = "2ae04b44";
+const VERSION = "7b4f0787";
 const APP = "akkord-" + VERSION, FONTS = "akkord-fonts";
 const FILES = ["./", "styles.css?v=" + VERSION, "app.js?v=" + VERSION];
 
