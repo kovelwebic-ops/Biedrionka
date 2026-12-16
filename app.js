@@ -1235,13 +1235,10 @@ function sheetBody(kind){
       <button class="accbtn sm" data-act="doreport">Зберегти</button>`;
   }
   if(kind==="block"){
-    /* Головне — блок з тієї хвилини, коли натиснув. Свій час — нижче,
-       за замовчуванням з останнього замовлення. */
-    const last = lastOrderTs(sh), from = blockFloor(sh);
+    /* Головне — блок з тієї хвилини, коли натиснув. Свій час захований за
+       сірою кнопкою, щоб не натиснути його випадково. */
     return `<button class="accbtn sm" data-act="blocknow">Від зараз · ${hhmm(now())}</button>
-      <label class="field blk-own"><div class="lab">Свій час</div><input type="time" class="mid" id="fA" value="${hhmm(from)}"></label>
-      <div class="hint">${last ? "Останнє замовлення о "+hhmm(last) : "Замовлень ще не було — від початку зміни"}</div>
-      <button class="altbtn" data-act="doblock">Почати з цього часу</button>`;
+      <div id="blkOwn"><button class="altbtn" data-act="blockown">Свій час</button></div>`;
   }
   if(kind==="start"){
     return `<label class="field"><input type="time" class="big" id="fA" value="${hhmm(sh.start)}"></label>
@@ -1356,6 +1353,15 @@ document.addEventListener("click", ev => {
     case "startshift": startShift(S.settings.lastDept); break;
     case "block": if(isBlocked()) endBlock(); else openSheet("block"); break;
     case "blocknow": startBlock(now()); break;
+    case "blockown": {
+      /* Свій час — за замовчуванням з останнього замовлення. */
+      const sh = activeShift(), box = document.getElementById("blkOwn"); if(!sh || !box) break;
+      const last = lastOrderTs(sh);
+      box.innerHTML = `<label class="field blk-own"><div class="lab">Свій час</div><input type="time" class="mid" id="fA" value="${hhmm(blockFloor(sh))}"></label>
+        <div class="hint">${last ? "Останнє замовлення о "+hhmm(last) : "Замовлень ще не було — від початку зміни"}</div>
+        <button class="altbtn" data-act="doblock">Почати з цього часу</button>`;
+      break;
+    }
     case "doreport": saveReport(); break;
     case "repincl": setRepIncl(v==="1"); break;
     case "doblock": {
