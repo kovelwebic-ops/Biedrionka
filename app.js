@@ -650,7 +650,7 @@ function lastOrderTs(sh){
 }
 /* Найраніше, звідки можна почати блок: не раніше початку зміни, кінця
    попереднього блоку й останнього замовлення — тоді ти ще працював.
-   Це ж і час за замовчуванням: сиділи без роботи з останнього замовлення,
+   Це ж і «свій час» за замовчуванням: сиділи без роботи з останнього замовлення,
    поки не сказали йти блокуватись — ці хвилини теж блок. */
 function blockFloor(sh){
   let t = Math.max(sh.start, lastOrderTs(sh));
@@ -1235,11 +1235,13 @@ function sheetBody(kind){
       <button class="accbtn sm" data-act="doreport">Зберегти</button>`;
   }
   if(kind==="block"){
+    /* Головне — блок з тієї хвилини, коли натиснув. Свій час — нижче,
+       за замовчуванням з останнього замовлення. */
     const last = lastOrderTs(sh), from = blockFloor(sh);
-    return `<label class="field"><div class="lab">Блок з</div><input type="time" class="big" id="fA" value="${hhmm(from)}"></label>
+    return `<button class="accbtn sm" data-act="blocknow">Від зараз · ${hhmm(now())}</button>
+      <label class="field blk-own"><div class="lab">Свій час</div><input type="time" class="mid" id="fA" value="${hhmm(from)}"></label>
       <div class="hint">${last ? "Останнє замовлення о "+hhmm(last) : "Замовлень ще не було — від початку зміни"}</div>
-      <button class="accbtn sm" data-act="doblock">Почати блок</button>
-      <button class="altbtn" data-act="blocknow">Від зараз · ${hhmm(now())}</button>`;
+      <button class="altbtn" data-act="doblock">Почати з цього часу</button>`;
   }
   if(kind==="start"){
     return `<label class="field"><input type="time" class="big" id="fA" value="${hhmm(sh.start)}"></label>

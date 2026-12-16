@@ -338,6 +338,7 @@ input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px;bord
 .altbtn{width:100%;min-height:54px;margin-top:10px;border-radius:14px;border:1px solid var(--line);
   font:600 15px/1 var(--f);color:var(--dim)}
 .altbtn:active{background:var(--sur2)}
+.blk-own{margin-top:24px}
 .confirm{display:flex;gap:10px;margin-top:4px}
 .confirm button{flex:1;min-height:60px;border-radius:14px;font:600 16px/1 var(--f)}
 .confirm .cancel{border:1px solid var(--line);color:var(--dim)}
