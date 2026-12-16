@@ -20,7 +20,7 @@ const KEY = "akkord.v2";
 
 const DEF = () => ({
   v:3,
-  settings:{rate:"n", lastDept:"P01", theme:"dark"},
+  settings:{rate:"n", lastDept:"P01"},
   rates:JSON.parse(JSON.stringify(BASE_RATES)),
   shifts:[], blends:[], penalties:[], expenses:[], reports:[], plan:null
 });
@@ -78,7 +78,7 @@ function normalize(d){
   const base = DEF();
   base.settings = Object.assign(base.settings, d.settings||{});
   if(!["n","b"].includes(base.settings.rate)) base.settings.rate = "n";
-  if(!["dark","light"].includes(base.settings.theme)) base.settings.theme = "dark";
+  delete base.settings.theme;          /* теми більше немає — лише темна */
   if(!DEPTS.includes(base.settings.lastDept)) base.settings.lastDept = DEPTS[0];
   for(const dep of DEPTS){
     const r = d.rates && d.rates[dep];
@@ -727,11 +727,6 @@ function timeEnd(startTs, str){
   return ts;
 }
 
-/* ============ тема ============ */
-function applyTheme(){
-  try{ document.documentElement.dataset.theme = S.settings.theme; }catch(e){}
-}
-
 /* ============ рендер ============ */
 function render(){
   document.getElementById("app").innerHTML =
@@ -1118,12 +1113,6 @@ function viewSettings(){
     <button class="segbtn ${t==="b"?"on":""}" data-act="ratetype" data-v="b">Brutto</button>
   </div>
 
-  <div class="sect-lab" style="margin-top:30px">Тема</div>
-  <div class="seg">
-    <button class="segbtn ${S.settings.theme==="dark"?"on":""}" data-act="theme" data-v="dark">Темна</button>
-    <button class="segbtn ${S.settings.theme==="light"?"on":""}" data-act="theme" data-v="light">Світла</button>
-  </div>
-
   <div class="sect-lab" style="margin-top:30px">Норми та ставки</div>
   <div class="rcards">
     ${DEPTS.map(d=>{
@@ -1347,7 +1336,6 @@ document.addEventListener("click", ev => {
   if(a==="scrim" && ev.target!==el) return;
 
   switch(a){
-    case "theme": S.settings.theme=v; save(); applyTheme(); render(); break;
     case "tab": ui.tab=v; ui.openDay=null; render(); window.scrollTo(0,0); break;
     case "pickdept": S.settings.lastDept=v; save(); render(); break;
     case "startshift": startShift(S.settings.lastDept); break;
@@ -1445,7 +1433,7 @@ document.addEventListener("click", ev => {
       else if(c.type==="restore") S = normalize(c.data);
       else if(c.type==="order") delOrder(c.id);
       else if(c.type==="report") S.reports = S.reports.filter(r=>r.ym!==c.id);
-      ui.ctx=null; ui.openDay=null; save(); applyTheme(); closeSheet(); render();
+      ui.ctx=null; ui.openDay=null; save(); closeSheet(); render();
       if(c.type==="restore") toast("Відновлено "+nShifts(S.shifts.length));
       break;
     }
@@ -1646,5 +1634,37 @@ window.addEventListener("resize", fitViewport);
 window.addEventListener("orientationchange", fitViewport);
 
 fitViewport();
-applyTheme();
 render();
+
+/* ============ офлайн ============
+   Програма відкривається з памʼяті телефона (sw.js), без очікування мережі.
+   Нову версію браузер докачує у фоні. Приїхала, поки ти ще нічого не
+   натиснув, — одразу перезапускаємось на неї (дані в localStorage, нічого не
+   губиться); інакше — коли наступного разу повернешся в програму. */
+(function(){
+  /* Лише на сайті: у зібраному в один файл варіанті (артефакт) sw.js немає. */
+  if(!document.querySelector('script[src^="app.js"]')) return;
+  let sw;
+  try{ sw = window.isSecureContext && navigator.serviceWorker; }catch(e){ return; }
+  if(!sw) return;
+  const had = !!sw.controller;
+  let touched = false, fresh = false, checked = Date.now();
+  const mark = () => { touched = true; };
+  addEventListener("pointerdown", mark, {capture:true, once:true});
+  addEventListener("keydown", mark, {capture:true, once:true});
+  sw.addEventListener("controllerchange", () => {
+    if(!had) return;                  /* перша установка: сторінка й так щойно з мережі */
+    if(!touched && !ui.sheet) location.reload(); else fresh = true;
+  });
+  /* Програму на телефоні частіше розгортають, ніж відкривають заново,
+     тож і нову версію перевіряємо при поверненні — не частіше ніж раз на 10 хв. */
+  document.addEventListener("visibilitychange", () => {
+    if(document.hidden) return;
+    if(fresh && !ui.sheet){ location.reload(); return; }
+    if(Date.now() - checked > 600000){
+      checked = Date.now();
+      sw.getRegistration().then(r => r && r.update()).catch(()=>{});
+    }
+  });
+  sw.register("sw.js").catch(()=>{});
+})();
