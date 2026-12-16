@@ -6,6 +6,7 @@
   --plan:#F2C230;
   --norm:#22C55E;
   --cP01:#F0720A; --cP02:#1BB685; --cP03:#348FF9; --cP21:#BF2A82;
+  --cP05:#6D48D1; --cP06:#DDCC6B; --cP28:#52CFF3;
   color-scheme:dark;
   --f:Commissioner,system-ui,-apple-system,"Segoe UI",sans-serif;
   --m:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
@@ -17,6 +18,7 @@ html[data-theme="light"]{
   --plan:#E0A800;
   --norm:#157F46;
   --cP01:#B35713; --cP02:#349470; --cP03:#3280DD; --cP21:#A7016D;
+  --cP05:#6C2DC9; --cP06:#CC9C42; --cP28:#2FB5D8;
   color-scheme:light;
 }
 
@@ -184,9 +186,9 @@ table.tl tr.tl-edge+tr.tl-dept td{padding-top:11px}
 .monthnav button{width:44px;height:44px;font:400 20px/1 var(--f);color:var(--dim)}
 .monthnav .title{font:700 20px/1 var(--f);letter-spacing:-.01em}
 .stats3{display:flex;gap:8px}
-.stats3>div{flex:1;text-align:center}
+.stats3>div{flex:1 1 auto;text-align:center}
 .stats3 .lab{font:600 10px/1 var(--m);letter-spacing:.14em;text-transform:uppercase;color:var(--dim2)}
-.stats3 .val{margin-top:8px;font:700 24px/1 var(--m);font-variant-numeric:tabular-nums}
+.stats3 .val{margin-top:8px;font:700 24px/1 var(--m);font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats3 .val.off{color:var(--dim)}
 .stats3 .val i{font-style:normal;font-weight:600;font-size:13px;color:var(--dim2)}
 
@@ -391,7 +393,8 @@ button.cd{width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-cal
 
 /* ========== графік норми ========== */
 /* Кольори відділів (--cPxx) підібрані так, щоб розрізнялась кожна пара на
-   обох темах, зокрема при дальтонізмі: лінії тут перетинаються. */
+   обох темах, зокрема при дальтонізмі: лінії тут перетинаються. Жовтий і
+   блакитний на світлій темі блідіші за 3:1 до фону — їх підписує легенда. */
 .nc{position:relative;height:170px;margin:16px 6px 0 32px}
 .nc i{position:absolute;font-style:normal}
 .nc svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
